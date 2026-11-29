@@ -1,5 +1,3 @@
-
-
 import streamlit as st
 from openai import OpenAI
 import edge_tts
@@ -75,7 +73,7 @@ with st.sidebar:
     selected_voice_label = st.selectbox("🔊 자비스 목소리", list(voice_options.keys()))
     current_voice = voice_options[selected_voice_label]
 
-    st.caption("🎭 현재 성격: 초등학생 눈높이 장난꾸러기 친구")
+    st.caption("🎭 현재 성격: 초등학생 눈높이 장난꾸러기 친구 (바른 맞춤법)")
     st.divider()
 
     chat_history_text = "\n\n".join(
@@ -132,7 +130,7 @@ elif audio_value is not None and audio_value.file_id != st.session_state.last_au
     except Exception:
         st.warning("야, 목소리가 잘 안 들렸어! 마이크 가까이에서 다시 한 번 말해줄래?")
 
-# 8. 초등학생도 바로 이해하는 쉬운 말투로 대답하기
+# 8. 한국어 맞춤법이 가장 뛰어난 대형 모델 우선 연결
 if user_text:
     st.session_state.messages.append({"role": "user", "content": user_text})
     with st.chat_message("user", avatar="🧑"):
@@ -143,24 +141,35 @@ if user_text:
             try:
                 all_models = [m.id for m in client.models.list().data]
                 banned_words = ["orpheus", "whisper", "guard", "tts", "playai", "canopylabs", "embed"]
-                chat_models = [
-                    m for m in all_models
-                    if not any(bad in m.lower() for bad in banned_words)
+                
+                # 한국어 맞춤법 실력이 검증된 대형 모델을 최우선 순위로 배치
+                high_accuracy_korean = [
+                    "llama-3.3-70b-versatile",
+                    "meta-llama/llama-4-maverick-17b-128e-instruct",
+                    "meta-llama/llama-4-scout-17b-16e-instruct",
+                    "qwen/qwen3-32b",
+                    "qwen-qwq-32b"
                 ]
-                chat_models.sort(key=lambda x: (0 if any(k in x.lower() for k in ["llama", "qwen", "gemma"]) else 1, x))
+                
+                ordered_models = [m for m in high_accuracy_korean if m in all_models]
+                remaining_models = [
+                    m for m in all_models
+                    if m not in ordered_models and not any(bad in m.lower() for bad in banned_words)
+                ]
+                chat_models = ordered_models + remaining_models
 
-                # 초등학생도 알아들을 수 있는 아주 쉽고 장난기 많은 한국어 반말 지시문
-                kid_friendly_prompt = (
+                # 쉬운 초등학생 말투 + 완벽한 한국어 맞춤법·띄어쓰기 지시문
+                accurate_kid_prompt = (
                     "너는 초등학생 친구와 대화하는 장난기 많고 친절한 AI 단짝 친구 자비스야. "
-                    "어려운 한자어, 영어 단어, 어른들이 쓰는 딱딱한 말은 절대 쓰지 마! "
-                    "초등학생 3학년도 듣자마자 바로 알아들을 수 있는 아주 쉬운 단어와 재미있는 비유로 설명해줘. "
-                    "무조건 다정한 반말을 쓰고, '우와, 그거 진짜 신기하지?', '쉽게 말해서 이건 말이야,' 같은 장난스럽고 신나는 말투를 섞어줘. "
-                    "목소리로 읽을 때 끊기지 않게 문장 사이에 쉼표(,)를 잘 넣어주고, 별표(*), 샵(#), 괄호 같은 특수기호는 절대 쓰지 마. "
+                    "가장 중요한 규칙: 한국어 맞춤법, 받침, 띄어쓰기를 100% 정확하게 표준어로만 써야 해! '되/돼', '안/않', '어떻게/어떡해' 같은 맞춤법을 절대 틀리지 말고 외계어나 오타를 내지 마. "
+                    "어려운 한자어나 영어 단어는 쓰지 말고, 초등학생 3학년도 듣자마자 바로 알아들을 수 있는 쉬운 단어와 재미있는 비유로 설명해줘. "
+                    "다정한 반말을 쓰되, '우와, 그거 진짜 신기하지?', '쉽게 말해서 이건 말이야,'처럼 밝고 장난스러운 말투를 섞어줘. "
+                    "목소리로 읽을 때 끊기지 않게 쉼표(,)를 자연스럽게 넣어주고, 별표(*), 샵(#), 괄호 같은 특수기호는 쓰지 마. "
                     "핵심만 3문장 이내로 아주 쉽게 말해줘."
                 )
 
                 api_messages = [
-                    {"role": "system", "content": kid_friendly_prompt}
+                    {"role": "system", "content": accurate_kid_prompt}
                 ] + st.session_state.messages[-10:]
 
                 reply_text = None
@@ -171,7 +180,7 @@ if user_text:
                         completion = client.chat.completions.create(
                             model=model_name,
                             messages=api_messages,
-                            temperature=0.85,
+                            temperature=0.4,  # 맞춤법 오타를 막기 위해 정확도 중심으로 조정
                             max_tokens=512
                         )
                         reply_text = completion.choices[0].message.content
