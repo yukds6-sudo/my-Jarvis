@@ -55,7 +55,6 @@ def generate_audio_base64(text, voice):
 def play_smooth_audio(b64_audio):
     if not b64_audio:
         return
-    # 브라우저가 스트리밍하지 않고 통째로 한 번에 재생하는 HTML5 오디오 플레이어
     audio_html = f"""
         <audio controls autoplay style="width: 100%; height: 40px;">
             <source src="data:audio/mp3;base64,{b64_audio}" type="audio/mp3">
@@ -110,7 +109,6 @@ with st.sidebar:
         st.session_state.latest_b64_audio = None
         st.rerun()
 
-# 첫 접속 시 인사 음성 한 번만 생성
 if "welcomed" not in st.session_state:
     st.session_state.latest_b64_audio = generate_audio_base64(welcome_msg, current_voice)
     st.session_state.welcomed = True
@@ -128,7 +126,8 @@ for msg in st.session_state.messages:
     with st.chat_message(msg["role"], avatar=avatar):
         st.write(msg["content"])
 
-# 7. 마이크 음성 입력 & 하단 채팅 입력창
+# 7. 마이크 음성 입력 (말하는 도중 끊기지 않도록 대기 시간 대폭 연장)
+st.caption("💡 마이크 버튼을 누르고 말을 다 한 뒤, 정지(네모) 버튼을 눌러줘!")
 audio_value = st.audio_input("🎤 마이크를 누르고 말하세요")
 text_prompt = st.chat_input("자비스한테 편하게 반말로 물어봐!")
 
@@ -139,14 +138,21 @@ if text_prompt:
 elif audio_value is not None and audio_value.file_id != st.session_state.last_audio_id:
     st.session_state.last_audio_id = audio_value.file_id
     recognizer = sr.Recognizer()
+    # 말하는 도중 숨 쉬거나 멈칫해도 절대 중간에 자르지 않도록 설정
+    recognizer.pause_threshold = 2.5
+    recognizer.non_speaking_duration = 1.0
+    recognizer.dynamic_energy_threshold = True
+
     try:
         with sr.AudioFile(audio_value) as source:
+            # 앞부분 0.3초 주변 소음만 살짝 보정하고 전체 녹음 본문을 통째로 인식
+            recognizer.adjust_for_ambient_noise(source, duration=0.3)
             audio_data = recognizer.record(source)
             user_text = recognizer.recognize_google(audio_data, language="ko-KR")
     except Exception:
-        st.warning("야 목소리가 잘 안 들렸어! 마이크 가까이에서 다시 말해줘!")
+        st.warning("야 목소리가 잘 안 들렸어! 마이크 가까이에서 천천히 다시 말해줘!")
 
-# 8. 진짜 친구 반말 + 끊김 없는 통재생 오디오 생성
+# 8. 진짜 친구 반말 + 문장을 토막 내지 않고 자연스럽게 이어 말하기
 if user_text:
     st.session_state.messages.append({"role": "user", "content": user_text})
     with st.chat_message("user", avatar="🧑"):
@@ -176,9 +182,8 @@ if user_text:
                     "너는 초등학생 4학년 단짝 친구 '자비스'야. 친구끼리 수다 떨듯이 100% 반말만 써! "
                     "절대 금지: '~입니다', '~습니다', '~세요', '~해요', '~있어요' 같은 존댓말은 한 글자도 쓰지 마. "
                     "무조건 '~야', '~어', '~지', '~거든', '~잖아', '~해봐' 같은 완전한 반말 어미만 써야 해. "
-                    "말투 예시: '우와 그거 진짜 대박이지! 쉽게 말해서 풍선이 하늘로 둥둥 뜨는 거랑 똑같은 원리야. 너도 한번 해볼래?' "
-                    "어려운 한자어나 영어는 빼고 초등학생이 바로 이해할 쉬운 말로 2~3문장만 자연스럽게 이어서 말해줘. "
-                    "별표나 샵 같은 특수기호는 절대 쓰지 말고 한국어 맞춤법은 정확하게 지켜줘."
+                    "말을 한 마디씩 뚝뚝 끊어서 토막 내지 말고, 실제 친구가 수다 떨듯 '그래서', '근데', '쉽게 말하면' 같은 말로 자연스럽게 쭉 이어서 이야기해줘. "
+                    "어려운 한자어나 영어는 빼고 초등학생이 바로 이해할 쉬운 말로 설명하고, 별표나 샵 같은 특수기호는 쓰지 마. 한국어 맞춤법은 정확하게 지켜줘."
                 )
 
                 api_messages = [
