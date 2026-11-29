@@ -6,7 +6,7 @@ import speech_recognition as sr
 import io
 from datetime import datetime
 
-st.set_page_config(page_title="자비스", page_icon="🎙️")
+st.set_page_config(page_title="자비스", page_icon="logo.png")
 st.title("🎙️ AI 비서 자비스")
 
 # 감정이 실린 신경망 음성(edge-tts) 생성 함수
