@@ -89,15 +89,4 @@ def play_smooth_audio(b64_audio):
 
 # 3. 대화 기록 및 오디오 상태 초기화 (100% 중저음 남자 목소리)
 current_voice = "ko-KR-HyunsuNeural"
-welcome_msg = "어 왔어? 나 네 단짝 친구 자비스야! 오늘 뭐 재밌는 거 물어볼래?"
-
-if "messages" not in st.session_state:
-    st.session_state.messages = [
-        {"role": "assistant", "content": welcome_msg}
-    ]
-
-if "last_audio_id" not in st.session_state:
-    st.session_state.last_audio_id = None
-
-if "latest_b64_audio" not in st.session_state:
-    st.session_state.
+welcome_msg = "어 왔어? 나 네 단짝 친구 자비스야! 오늘 뭐 재밌는 거
