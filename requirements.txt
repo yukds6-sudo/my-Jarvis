@@ -2,3 +2,4 @@ streamlit
 openai
 edge-tts
 SpeechRecognition
+Pillow
