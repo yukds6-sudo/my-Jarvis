@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 from openai import OpenAI
 import edge_tts
 import asyncio
@@ -6,6 +7,7 @@ import speech_recognition as sr
 import os
 import tempfile
 import re
+import base64
 from datetime import datetime
 from PIL import Image, ImageDraw
 
@@ -25,15 +27,13 @@ jarvis_logo = get_clean_logo()
 st.set_page_config(page_title="자비스", page_icon=jarvis_logo)
 st.title("🎙️ 자비스")
 
-# 2. 끊김 없이 한 번에 쭉 이어 말하는 한국인 음성 생성 함수
+# 2. 끊김 제로: 완성된 MP3 전체를 Base64로 브라우저에 통째로 심어 재생
 async def _save_tts_file(text, voice, filepath):
-    # 자연스러운 한국인 친구 대화 속도(+5%)로 매끄럽게 연결
     communicate = edge_tts.Communicate(text, voice, rate="+5%", pitch="+2Hz")
     await communicate.save(filepath)
 
-def generate_audio_bytes(text, voice):
+def generate_audio_base64(text, voice):
     try:
-        # 억지로 끊어 읽게 만드는 불필요한 기호와 과한 쉼표 정리
         clean_text = re.sub(r'[*#_~`\[\]\(\)"\']', '', text)
         clean_text = clean_text.replace("\n", " ").strip()
         if not clean_text:
@@ -48,12 +48,23 @@ def generate_audio_bytes(text, voice):
             audio_bytes = f.read()
 
         os.remove(tmp_path)
-        return audio_bytes
+        return base64.b64encode(audio_bytes).decode("utf-8")
     except Exception:
         return None
 
+def play_smooth_audio(b64_audio):
+    if not b64_audio:
+        return
+    # 브라우저가 스트리밍하지 않고 통째로 한 번에 재생하는 HTML5 오디오 플레이어
+    audio_html = f"""
+        <audio controls autoplay style="width: 100%; height: 40px;">
+            <source src="data:audio/mp3;base64,{b64_audio}" type="audio/mp3">
+        </audio>
+    """
+    components.html(audio_html, height=55)
+
 # 3. 대화 기록 및 오디오 상태 초기화
-welcome_msg = "어, 왔어? 나 네 단짝 친구 자비스야! 오늘 뭐 재밌는 거 물어볼래?"
+welcome_msg = "어 왔어? 나 네 단짝 친구 자비스야! 오늘 뭐 재밌는 거 물어볼래?"
 
 if "messages" not in st.session_state:
     st.session_state.messages = [
@@ -63,8 +74,8 @@ if "messages" not in st.session_state:
 if "last_audio_id" not in st.session_state:
     st.session_state.last_audio_id = None
 
-if "latest_tts_bytes" not in st.session_state:
-    st.session_state.latest_tts_bytes = None
+if "latest_b64_audio" not in st.session_state:
+    st.session_state.latest_b64_audio = None
 
 # 4. 왼쪽 사이드바: 여자/남자 목소리 선택 + 대화 저장 + 기록 지우기
 with st.sidebar:
@@ -96,12 +107,12 @@ with st.sidebar:
         st.session_state.messages = [
             {"role": "assistant", "content": welcome_msg}
         ]
-        st.session_state.latest_tts_bytes = None
+        st.session_state.latest_b64_audio = None
         st.rerun()
 
 # 첫 접속 시 인사 음성 한 번만 생성
 if "welcomed" not in st.session_state:
-    st.session_state.latest_tts_bytes = generate_audio_bytes(welcome_msg, current_voice)
+    st.session_state.latest_b64_audio = generate_audio_base64(welcome_msg, current_voice)
     st.session_state.welcomed = True
 
 # 5. 초고속 Groq 무료 API 연결
@@ -133,9 +144,9 @@ elif audio_value is not None and audio_value.file_id != st.session_state.last_au
             audio_data = recognizer.record(source)
             user_text = recognizer.recognize_google(audio_data, language="ko-KR")
     except Exception:
-        st.warning("야, 목소리가 잘 안 들렸어! 마이크 가까이에서 다시 말해줘!")
+        st.warning("야 목소리가 잘 안 들렸어! 마이크 가까이에서 다시 말해줘!")
 
-# 8. 진짜 친구 반말 + 끊김 없는 음성 생성
+# 8. 진짜 친구 반말 + 끊김 없는 통재생 오디오 생성
 if user_text:
     st.session_state.messages.append({"role": "user", "content": user_text})
     with st.chat_message("user", avatar="🧑"):
@@ -161,14 +172,13 @@ if user_text:
                 ]
                 chat_models = ordered_models + remaining_models
 
-                # 딱딱한 존댓말 원천 차단 + 실제 초등학생 단짝 반말 예시 적용
                 real_friend_prompt = (
                     "너는 초등학생 4학년 단짝 친구 '자비스'야. 친구끼리 수다 떨듯이 100% 반말만 써! "
                     "절대 금지: '~입니다', '~습니다', '~세요', '~해요', '~있어요' 같은 존댓말은 한 글자도 쓰지 마. "
                     "무조건 '~야', '~어', '~지', '~거든', '~잖아', '~해봐' 같은 완전한 반말 어미만 써야 해. "
                     "말투 예시: '우와 그거 진짜 대박이지! 쉽게 말해서 풍선이 하늘로 둥둥 뜨는 거랑 똑같은 원리야. 너도 한번 해볼래?' "
                     "어려운 한자어나 영어는 빼고 초등학생이 바로 이해할 쉬운 말로 2~3문장만 자연스럽게 이어서 말해줘. "
-                    "목소리가 끊기지 않도록 문장 중간에 쉼표를 남발하지 말고, 별표나 샵 같은 특수기호는 절대 쓰지 마. 한국어 맞춤법은 정확하게 지켜줘."
+                    "별표나 샵 같은 특수기호는 절대 쓰지 말고 한국어 맞춤법은 정확하게 지켜줘."
                 )
 
                 api_messages = [
@@ -196,13 +206,13 @@ if user_text:
                 if reply_text:
                     st.write(reply_text)
                     st.session_state.messages.append({"role": "assistant", "content": reply_text})
-                    st.session_state.latest_tts_bytes = generate_audio_bytes(reply_text, current_voice)
+                    st.session_state.latest_b64_audio = generate_audio_base64(reply_text, current_voice)
                 else:
                     st.error(f"오류가 났어! (이유: {last_err})")
 
             except Exception as e:
                 st.error(f"오류가 났어! (이유: {e})")
 
-# 9. 전용 오디오 자리에서 최신 목소리를 끊김 없이 끝까지 재생
-if st.session_state.latest_tts_bytes:
-    st.audio(st.session_state.latest_tts_bytes, format="audio/mp3", autoplay=True)
+# 9. 화면 맨 아래에서 통째로 매끄럽게 재생
+if st.session_state.latest_b64_audio:
+    play_smooth_audio(st.session_state.latest_b64_audio)
