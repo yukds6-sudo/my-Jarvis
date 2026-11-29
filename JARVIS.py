@@ -1,3 +1,5 @@
+
+
 import streamlit as st
 from openai import OpenAI
 import edge_tts
@@ -10,7 +12,7 @@ import re
 from datetime import datetime
 from PIL import Image, ImageDraw
 
-# 1. 로고 파일 불러오기 및 오른쪽 아래 제미나이 마크 자동 제거
+# 1. 로고 파일 불러오기 및 오른쪽 아래 마크 자동 제거
 def get_clean_logo():
     for fname in ["logo.jpg", "logo.png", "logo.jpeg"]:
         if os.path.exists(fname):
@@ -26,15 +28,13 @@ jarvis_logo = get_clean_logo()
 st.set_page_config(page_title="자비스", page_icon=jarvis_logo)
 st.title("🎙️ AI 비서 자비스")
 
-# 2. 끊김 없는 한국인 스타일 음성 생성 함수 (완성 파일 저장 방식)
+# 2. 끊김 없는 한국인 스타일 음성 생성 함수
 async def _save_tts_file(text, voice, filepath):
-    # 한국인 자연스러운 대화 속도(+0%)로 설정하여 뚝뚝 끊김 방지
     communicate = edge_tts.Communicate(text, voice, rate="+0%", pitch="+0Hz")
     await communicate.save(filepath)
 
 def speak(text, voice="ko-KR-SunHiNeural", auto=True):
     try:
-        # 음성이 어색하게 끊기지 않도록 특수기호 및 줄바꿈 정리
         clean_text = re.sub(r'[*#_~`\[\]\(\)]', '', text)
         clean_text = clean_text.replace("\n", ", ").strip()
         if not clean_text:
@@ -51,10 +51,10 @@ def speak(text, voice="ko-KR-SunHiNeural", auto=True):
         os.remove(tmp_path)
         st.audio(audio_bytes, format="audio/mp3", autoplay=auto)
     except Exception as e:
-        st.warning(f"음성 출력 중 잠시 문제가 생겼어: {e}")
+        st.warning(f"목소리 나오는 데 잠깐 문제가 생겼어: {e}")
 
-# 3. 대화 기록 저장소 초기화 (장난기 많은 한국인 친구 스타일 첫인사)
-welcome_msg = "어, 왔어? 나 네 AI 비서 자비스야! 오늘 뭐 재밌는 일 없어?"
+# 3. 대화 기록 저장소 초기화
+welcome_msg = "안녕! 난 네 단짝 AI 친구 자비스야! 오늘 궁금한 거 있으면 뭐든지 물어봐!"
 
 if "messages" not in st.session_state:
     st.session_state.messages = [
@@ -68,7 +68,6 @@ if "last_audio_id" not in st.session_state:
 with st.sidebar:
     st.header("⚙️ 자비스 설정")
 
-    # 여자목소리 / 남자목소리 깔끔하게 2가지로 분류
     voice_options = {
         "여자목소리": "ko-KR-SunHiNeural",
         "남자목소리": "ko-KR-InJoonNeural"
@@ -76,10 +75,9 @@ with st.sidebar:
     selected_voice_label = st.selectbox("🔊 자비스 목소리", list(voice_options.keys()))
     current_voice = voice_options[selected_voice_label]
 
-    st.caption("🎭 현재 성격: 장난기 많은 한국인 베프 모드 (반말)")
+    st.caption("🎭 현재 성격: 초등학생 눈높이 장난꾸러기 친구")
     st.divider()
 
-    # 대화 기록 텍스트(.txt) 파일 다운로드
     chat_history_text = "\n\n".join(
         [f"[{'자비스' if m['role'] == 'assistant' else '나'}]\n{m['content']}" for m in st.session_state.messages]
     )
@@ -92,7 +90,6 @@ with st.sidebar:
         use_container_width=True
     )
 
-    # 대화 기록 지우기
     if st.button("🗑️ 대화 기록 지우기 (새 대화)", use_container_width=True):
         st.session_state.messages = [
             {"role": "assistant", "content": welcome_msg}
@@ -119,7 +116,7 @@ for msg in st.session_state.messages:
 
 # 7. 마이크 음성 입력 & 하단 채팅 입력창
 audio_value = st.audio_input("🎤 마이크를 누르고 말하세요")
-text_prompt = st.chat_input("자비스에게 편하게 반말로 물어봐...")
+text_prompt = st.chat_input("자비스에게 쉬운 말로 물어봐...")
 
 user_text = None
 
@@ -135,14 +132,14 @@ elif audio_value is not None and audio_value.file_id != st.session_state.last_au
     except Exception:
         st.warning("야, 목소리가 잘 안 들렸어! 마이크 가까이에서 다시 한 번 말해줄래?")
 
-# 8. 장난기 많은 한국인 친구 스타일로 대답하고 매끄럽게 읽어주기
+# 8. 초등학생도 바로 이해하는 쉬운 말투로 대답하기
 if user_text:
     st.session_state.messages.append({"role": "user", "content": user_text})
     with st.chat_message("user", avatar="🧑"):
         st.write(user_text)
 
     with st.chat_message("assistant", avatar=jarvis_logo):
-        with st.spinner("자비스가 머리 굴리는 중..."):
+        with st.spinner("자비스가 쉽게 설명하려고 생각 중이야..."):
             try:
                 all_models = [m.id for m in client.models.list().data]
                 banned_words = ["orpheus", "whisper", "guard", "tts", "playai", "canopylabs", "embed"]
@@ -152,17 +149,18 @@ if user_text:
                 ]
                 chat_models.sort(key=lambda x: (0 if any(k in x.lower() for k in ["llama", "qwen", "gemma"]) else 1, x))
 
-                # 장난기 많고 센스 있는 실제 한국인 찐친 말투 지시문
-                playful_korean_prompt = (
-                    "너는 주인님의 가장 친하고 장난기 많은 한국인 찐친 AI 비서 자비스야. "
-                    "무조건 자연스러운 한국어 반말을 쓰고, 번역투나 딱딱한 AI 말투는 절대 쓰지 마! "
-                    "실제 한국 사람이 친구한테 말하듯 '어? 진짜?', '에이 설마,', '오, 그거 완전 괜찮은데?' 같은 추임새와 유쾌한 농담을 섞어서 감정이 살아있게 말해줘. "
-                    "목소리로 읽을 때 끊기지 않도록 문장 사이에 쉼표(,)를 자연스럽게 넣어주고, 별표(*), 샵(#), 괄호 같은 특수기호는 절대 쓰지 마. "
-                    "핵심만 재치 있게 3문장 이내로 말해줘."
+                # 초등학생도 알아들을 수 있는 아주 쉽고 장난기 많은 한국어 반말 지시문
+                kid_friendly_prompt = (
+                    "너는 초등학생 친구와 대화하는 장난기 많고 친절한 AI 단짝 친구 자비스야. "
+                    "어려운 한자어, 영어 단어, 어른들이 쓰는 딱딱한 말은 절대 쓰지 마! "
+                    "초등학생 3학년도 듣자마자 바로 알아들을 수 있는 아주 쉬운 단어와 재미있는 비유로 설명해줘. "
+                    "무조건 다정한 반말을 쓰고, '우와, 그거 진짜 신기하지?', '쉽게 말해서 이건 말이야,' 같은 장난스럽고 신나는 말투를 섞어줘. "
+                    "목소리로 읽을 때 끊기지 않게 문장 사이에 쉼표(,)를 잘 넣어주고, 별표(*), 샵(#), 괄호 같은 특수기호는 절대 쓰지 마. "
+                    "핵심만 3문장 이내로 아주 쉽게 말해줘."
                 )
 
                 api_messages = [
-                    {"role": "system", "content": playful_korean_prompt}
+                    {"role": "system", "content": kid_friendly_prompt}
                 ] + st.session_state.messages[-10:]
 
                 reply_text = None
@@ -188,7 +186,7 @@ if user_text:
                     speak(reply_text, voice=current_voice, auto=True)
                     st.session_state.messages.append({"role": "assistant", "content": reply_text})
                 else:
-                    st.error(f"오류가 발생했어! (상세 이유: {last_err})")
+                    st.error(f"오류가 났어! (이유: {last_err})")
 
             except Exception as e:
-                st.error(f"오류가 발생했어! (상세 이유: {e})")
+                st.error(f"오류가 났어! (이유: {e})")
