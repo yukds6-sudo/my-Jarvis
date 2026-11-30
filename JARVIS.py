@@ -27,7 +27,7 @@ page_icon_val = jarvis_logo if jarvis_logo is not None else "🎙️"
 
 st.set_page_config(page_title="자비스", page_icon=page_icon_val)
 
-# 카카오톡·크롬 브라우저의 강제 영어 자동 번역 차단 스크립트
+# 강제 영어 번역 차단 스크립트
 components.html(
     """
     <script>
@@ -114,10 +114,42 @@ def play_smooth_audio(b64_audio):
     )
     components.html(audio_html, height=55)
 
-# 3. 상태 초기화
+# 3. 긴 음성도 잘리지 않게 받아적는 함수 (Groq Whisper 우선 + 구글 백업)
+def transcribe_long_audio(audio_file, groq_client):
+    try:
+        audio_bytes = audio_file.getvalue()
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp_wav:
+            tmp_wav.write(audio_bytes)
+            wav_path = tmp_wav.name
+
+        with open(wav_path, "rb") as f:
+            transcript = groq_client.audio.transcriptions.create(
+                model="whisper-large-v3-turbo",
+                file=f,
+                language="ko",
+                prompt="초등학생과 친구가 나누는 자연스러운 한국어 일상 대화입니다."
+            )
+        os.remove(wav_path)
+        if transcript and transcript.text.strip():
+            return transcript.text.strip()
+    except Exception:
+        pass
+
+    # Whisper 실패 시 기존 구글 인식으로 자동 전환
+    try:
+        audio_file.seek(0)
+        recognizer = sr.Recognizer()
+        recognizer.pause_threshold = 3.0
+        with sr.AudioFile(audio_file) as source:
+            audio_data = recognizer.record(source)
+            return recognizer.recognize_google(audio_data, language="ko-KR")
+    except Exception:
+        return None
+
+# 4. 상태 초기화
 current_voice = "ko-KR-HyunsuNeural"
 welcome_msg = (
-    "어 왔어? 반가워! 나 네 AI친구 자비스야! "
+    "어 왔어? 반가워! 나 네 단짝 친구 자비스야! "
     "오늘 뭐 재밌는 거 물어볼래?"
 )
 
@@ -136,7 +168,7 @@ if "latest_b64_audio" not in st.session_state:
     st.session_state.latest_b64_audio = None
 
 # ==========================================
-# [화면 1] 처음 들어갔을 때 나오는 중앙 인사 + 시작하기 버튼
+# [화면 1] 시작 화면
 # ==========================================
 if not st.session_state.started:
     st.markdown("<br>", unsafe_allow_html=True)
@@ -168,7 +200,7 @@ if not st.session_state.started:
             st.rerun()
 
 # ==========================================
-# [화면 2] 시작하기 버튼을 누른 뒤 나오는 자비스 대화 화면
+# [화면 2] 자비스 대화 화면
 # ==========================================
 else:
     st.title("자비스")
@@ -219,33 +251,34 @@ else:
         with st.chat_message(msg["role"], avatar=avatar):
             st.write(msg["content"])
 
-    st.caption("아래 커다란 마이크 버튼을 누르고 말을 다 한 뒤, 정지 버튼을 눌러줘!")
+    st.caption("아래 커다란 마이크 버튼을 누르고 긴 문장도 편하게 다 말한 뒤 정지 버튼을 눌러줘!")
     audio_value = st.audio_input("마이크를 누르고 말하세요")
-    text_prompt = st.chat_input("자비스한테 편하게 반말로 물어봐!")
+
+    # 모바일 키보드에서 긴 글자 입력 시 끊김을 막는 폼 입력창
+    with st.form("text_input_form", clear_on_submit=True):
+        col_txt, col_send = st.columns([4, 1])
+        with col_txt:
+            typed_text = st.text_input(
+                "질문 입력",
+                placeholder="자비스한테 긴 문장도 편하게 반말로 적어봐!",
+                label_visibility="collapsed",
+            )
+        with col_send:
+            submitted = st.form_submit_button("전송", use_container_width=True)
 
     user_text = None
 
-    if text_prompt:
-        user_text = text_prompt
+    if submitted and typed_text.strip():
+        user_text = typed_text.strip()
     elif (
         audio_value is not None
         and audio_value.file_id != st.session_state.last_audio_id
     ):
         st.session_state.last_audio_id = audio_value.file_id
-        recognizer = sr.Recognizer()
-        recognizer.pause_threshold = 2.5
-        recognizer.non_speaking_duration = 1.0
-        recognizer.dynamic_energy_threshold = True
-
-        try:
-            with sr.AudioFile(audio_value) as source:
-                recognizer.adjust_for_ambient_noise(source, duration=0.3)
-                audio_data = recognizer.record(source)
-                user_text = recognizer.recognize_google(
-                    audio_data, language="ko-KR"
-                )
-        except Exception:
-            st.warning("야 목소리가 잘 안 들렸어! 마이크 가까이에서 천천히 다시 말해줘!")
+        with st.spinner("긴 목소리도 꼼꼼히 받아적는 중..."):
+            user_text = transcribe_long_audio(audio_value, client)
+        if not user_text:
+            st.warning("야 목소리가 잘 안 들렸어! 마이크 가까이에서 다시 말해줘!")
 
     if user_text:
         st.session_state.messages.append({"role": "user", "content": user_text})
@@ -290,8 +323,7 @@ else:
                         "친구끼리 수다 떨듯이 100% 반말만 써! "
                         "절대 금지: '~입니다', '~습니다', '~세요', '~해요', '~있어요' 같은 존댓말은 한 글자도 쓰지 마. "
                         "무조건 '~야', '~어', '~지', '~거든', '~잖아', '~해봐' 같은 완전한 반말 어미만 써야 해. "
-                        "말을 한 마디씩 뚝뚝 끊어서 토막 내지 말고, 실제 친구가 수다 떨듯 "
-                        "'그래서', '근데', '쉽게 말하면' 같은 말로 자연스럽게 쭉 이어서 이야기해줘. "
+                        "말을 중간에 끊지 말고 끝까지 완성된 문장으로 자연스럽게 이어서 이야기해줘. "
                         "어려운 한자어나 영어는 빼고 초등학생이 바로 이해할 쉬운 말로 설명하고, "
                         "별표나 샵 같은 특수기호는 쓰지 마. 한국어 맞춤법은 정확하게 지켜줘."
                     )
@@ -309,7 +341,7 @@ else:
                                 model=model_name,
                                 messages=api_messages,
                                 temperature=0.5,
-                                max_tokens=400,
+                                max_tokens=1024,
                             )
                             reply_text = completion.choices[0].message.content
                             if reply_text:
