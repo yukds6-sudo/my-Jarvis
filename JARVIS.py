@@ -112,7 +112,7 @@ def recognize_korean(audio_file):
 
 my_profile = st.secrets.get("MY_PROFILE", "").strip()
 voice_id = "ko-KR-HyunsuNeural"
-welcome_msg = "어 왔어? 반가워! 네가 직접 만든 단짝 탐정 자비스야! 오늘 뭐든 물어봐, 내가 기가 막히게 추측해서 다 맞춰줄게!"
+welcome_msg = "어 왔어? 반가워! 나는 너만의 AI 자비스야! 오늘 뭐든 물어봐!"
 
 st.session_state.setdefault("started", False)
 st.session_state.setdefault("messages", [{"role": "assistant", "content": welcome_msg}])
