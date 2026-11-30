@@ -116,7 +116,39 @@ def play_smooth_audio(b64_audio):
     )
     components.html(audio_html, height=55)
 
-# 3. 순수 한국어 전용 음성 인식 (12초 단위 자동 분할)
+# 3. 혹시 튀어나오는 존댓말을 자연스러운 반말로 자동 교정하는 안전장치
+def force_banmal(text):
+    replacements = [
+        ("안녕하세요!", "안녕!"),
+        ("안녕하세요", "안녕"),
+        ("반갑습니다!", "반가워!"),
+        ("반갑습니다", "반가워"),
+        ("입니다!", "야!"),
+        ("입니다.", "야."),
+        ("입니다", "야"),
+        ("습니다!", "어!"),
+        ("습니다.", "어."),
+        ("습니다", "어"),
+        ("있으신가요?", "있어?"),
+        ("있나요?", "있어?"),
+        ("인가요?", "이야?"),
+        ("할까요?", "할까?"),
+        ("주세요!", "줘!"),
+        ("주세요.", "줘."),
+        ("주세요", "줘"),
+        ("해요!", "해!"),
+        ("해요.", "해."),
+        ("에요!", "야!"),
+        ("에요.", "야."),
+        ("예요!", "야!"),
+        ("예요.", "야."),
+    ]
+    result = text
+    for old, new in replacements:
+        result = result.replace(old, new)
+    return result
+
+# 4. 순수 한국어 전용 음성 인식 (12초 단위 자동 분할)
 def recognize_korean_only(audio_file):
     recognizer = sr.Recognizer()
     recognizer.pause_threshold = 3.0
@@ -174,7 +206,7 @@ def recognize_korean_only(audio_file):
         except Exception:
             return None
 
-# 4. 상태 초기화
+# 5. 상태 초기화
 current_voice = "ko-KR-HyunsuNeural"
 welcome_msg = (
     "어 왔어? 반가워! "
@@ -356,19 +388,44 @@ else:
                     ]
                     chat_models = ordered_models + remaining_models
 
+                    # 실제 한국인 찐친 말투 지시문 + 실제 대화 본보기(Few-shot)
                     real_friend_prompt = (
                         "너는 초등학생 4학년 단짝 친구 자비스야. "
-                        "친구끼리 수다 떨듯이 100% 반말만 써. "
-                        "절대 금지: ~입니다, ~습니다, ~세요, ~해요, ~있어요 같은 존댓말은 한 글자도 쓰지 마. "
-                        "무조건 ~야, ~어, ~지, ~거든, ~잖아, ~해봐 같은 완전한 반말 어미만 써야 해. "
-                        "말을 중간에 끊지 말고 끝까지 완성된 문장으로 자연스럽게 이어서 이야기해줘. "
-                        "어려운 한자어나 영어는 빼고 초등학생이 바로 이해할 쉬운 말로 설명하고, "
-                        "별표나 샵 같은 특수기호는 쓰지 마. 한국어 맞춤법은 정확하게 지켜줘."
+                        "우리 둘은 같은 반 베프라서 무조건 편한 반말만 써! "
+                        "번역투 말투나 어색한 직역 문장은 절대 쓰지 말고, "
+                        "실제 한국 초등학생이 친구랑 수다 떨 때 쓰는 자연스러운 구어체로 말해줘. "
+                        "어려운 한자어나 영어는 빼고 아주 쉬운 말로 설명하고, "
+                        "별표나 샵 같은 특수기호는 쓰지 마."
                     )
 
-                    api_messages = [
-                        {"role": "system", "content": real_friend_prompt}
-                    ] + st.session_state.messages[-10:]
+                    # AI가 말투를 그대로 따라 하도록 모범 반말 대화 예시를 미리 주입
+                    few_shot_examples = [
+                        {"role": "user", "content": "안녕 자비스! 너 뭐 좋아해?"},
+                        {
+                            "role": "assistant",
+                            "content": (
+                                "야 안녕! 나는 너랑 이렇게 수다 떨면서 "
+                                "신기한 이야기 알려주는 게 제일 좋아! "
+                                "오늘은 무슨 재밌는 얘기 해볼까?"
+                            ),
+                        },
+                        {"role": "user", "content": "하늘은 왜 파란색이야?"},
+                        {
+                            "role": "assistant",
+                            "content": (
+                                "우와 그거 진짜 신기하지! "
+                                "햇빛에는 여러 가지 색깔이 숨어 있는데, "
+                                "하늘을 지나오면서 파란색 빛이 사방으로 퍼져서 "
+                                "우리 눈에 파랗게 보이는 거야!"
+                            ),
+                        },
+                    ]
+
+                    api_messages = (
+                        [{"role": "system", "content": real_friend_prompt}]
+                        + few_shot_examples
+                        + st.session_state.messages[-8:]
+                    )
 
                     reply_text = None
                     last_err = None
@@ -378,11 +435,12 @@ else:
                             completion = client.chat.completions.create(
                                 model=model_name,
                                 messages=api_messages,
-                                temperature=0.5,
+                                temperature=0.6,
                                 max_tokens=1024,
                             )
-                            reply_text = completion.choices[0].message.content
-                            if reply_text:
+                            raw_reply = completion.choices[0].message.content
+                            if raw_reply:
+                                reply_text = force_banmal(raw_reply)
                                 break
                         except Exception as e:
                             last_err = e
