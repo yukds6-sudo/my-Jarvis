@@ -5,6 +5,8 @@ import edge_tts
 import asyncio
 import speech_recognition as sr
 import os
+import io
+import wave
 import tempfile
 import re
 import base64
@@ -114,37 +116,59 @@ def play_smooth_audio(b64_audio):
     )
     components.html(audio_html, height=55)
 
-# 3. 긴 음성도 잘리지 않게 받아적는 함수 (Groq Whisper 우선 + 구글 백업)
-def transcribe_long_audio(audio_file, groq_client):
-    try:
-        audio_bytes = audio_file.getvalue()
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as tmp_wav:
-            tmp_wav.write(audio_bytes)
-            wav_path = tmp_wav.name
+# 3. 순수 한국어 전용 음성 인식 (긴 음성은 12초씩 자동 분할하여 100% 한국어로 인식)
+def recognize_korean_only(audio_file):
+    recognizer = sr.Recognizer()
+    recognizer.pause_threshold = 3.0
+    recognizer.dynamic_energy_threshold = True
 
-        with open(wav_path, "rb") as f:
-            transcript = groq_client.audio.transcriptions.create(
-                model="whisper-large-v3-turbo",
-                file=f,
-                language="ko",
-                prompt="초등학생과 친구가 나누는 자연스러운 한국어 일상 대화입니다."
-            )
-        os.remove(wav_path)
-        if transcript and transcript.text.strip():
-            return transcript.text.strip()
-    except Exception:
-        pass
-
-    # Whisper 실패 시 기존 구글 인식으로 자동 전환
     try:
-        audio_file.seek(0)
-        recognizer = sr.Recognizer()
-        recognizer.pause_threshold = 3.0
-        with sr.AudioFile(audio_file) as source:
-            audio_data = recognizer.record(source)
-            return recognizer.recognize_google(audio_data, language="ko-KR")
+        raw_bytes = audio_file.getvalue()
+        with wave.open(io.BytesIO(raw_bytes), "rb") as wf:
+            n_channels = wf.getnchannels()
+            sampwidth = wf.getsampwidth()
+            framerate = wf.getframerate()
+            total_frames = wf.getnframes()
+            duration_sec = total_frames / float(framerate)
+
+            # 12초 이하면 한 번에 정확히 인식
+            if duration_sec <= 12.0:
+                audio_file.seek(0)
+                with sr.AudioFile(audio_file) as source:
+                    audio_data = recognizer.record(source)
+                    return recognizer.recognize_google(audio_data, language="ko-KR")
+
+            # 12초보다 길면 12초 단위로 잘라서 끊김 없이 이어 붙이기
+            chunk_frames = int(framerate * 12)
+            full_texts = []
+            for start in range(0, total_frames, chunk_frames):
+                wf.setpos(start)
+                frames = wf.readframes(chunk_frames)
+                buf = io.BytesIO()
+                with wave.open(buf, "wb") as out_wf:
+                    out_wf.setnchannels(n_channels)
+                    out_wf.setsampwidth(sampwidth)
+                    out_wf.setframerate(framerate)
+                    out_wf.writeframes(frames)
+                buf.seek(0)
+                try:
+                    with sr.AudioFile(buf) as source:
+                        audio_data = recognizer.record(source)
+                        part = recognizer.recognize_google(audio_data, language="ko-KR")
+                        if part:
+                            full_texts.append(part)
+                except Exception:
+                    continue
+
+            return " ".join(full_texts).strip() if full_texts else None
     except Exception:
-        return None
+        try:
+            audio_file.seek(0)
+            with sr.AudioFile(audio_file) as source:
+                audio_data = recognizer.record(source)
+                return recognizer.recognize_google(audio_data, language="ko-KR")
+        except Exception:
+            return None
 
 # 4. 상태 초기화
 current_voice = "ko-KR-HyunsuNeural"
@@ -251,118 +275,4 @@ else:
         with st.chat_message(msg["role"], avatar=avatar):
             st.write(msg["content"])
 
-    st.caption("아래 커다란 마이크 버튼을 누르고 긴 문장도 편하게 다 말한 뒤 정지 버튼을 눌러줘!")
-    audio_value = st.audio_input("마이크를 누르고 말하세요")
-
-    # 모바일 키보드에서 긴 글자 입력 시 끊김을 막는 폼 입력창
-    with st.form("text_input_form", clear_on_submit=True):
-        col_txt, col_send = st.columns([4, 1])
-        with col_txt:
-            typed_text = st.text_input(
-                "질문 입력",
-                placeholder="자비스한테 긴 문장도 편하게 반말로 적어봐!",
-                label_visibility="collapsed",
-            )
-        with col_send:
-            submitted = st.form_submit_button("전송", use_container_width=True)
-
-    user_text = None
-
-    if submitted and typed_text.strip():
-        user_text = typed_text.strip()
-    elif (
-        audio_value is not None
-        and audio_value.file_id != st.session_state.last_audio_id
-    ):
-        st.session_state.last_audio_id = audio_value.file_id
-        with st.spinner("긴 목소리도 꼼꼼히 받아적는 중..."):
-            user_text = transcribe_long_audio(audio_value, client)
-        if not user_text:
-            st.warning("야 목소리가 잘 안 들렸어! 마이크 가까이에서 다시 말해줘!")
-
-    if user_text:
-        st.session_state.messages.append({"role": "user", "content": user_text})
-        with st.chat_message("user", avatar="🧑"):
-            st.write(user_text)
-
-        bot_avatar = jarvis_logo if jarvis_logo is not None else "🤖"
-        with st.chat_message("assistant", avatar=bot_avatar):
-            with st.spinner("생각 중이야..."):
-                try:
-                    all_models = [m.id for m in client.models.list().data]
-                    banned_words = [
-                        "orpheus",
-                        "whisper",
-                        "guard",
-                        "tts",
-                        "playai",
-                        "canopylabs",
-                        "embed",
-                    ]
-
-                    high_accuracy_korean = [
-                        "llama-3.3-70b-versatile",
-                        "meta-llama/llama-4-maverick-17b-128e-instruct",
-                        "meta-llama/llama-4-scout-17b-16e-instruct",
-                        "qwen/qwen3-32b",
-                    ]
-
-                    ordered_models = [
-                        m for m in high_accuracy_korean if m in all_models
-                    ]
-                    remaining_models = [
-                        m
-                        for m in all_models
-                        if m not in ordered_models
-                        and not any(bad in m.lower() for bad in banned_words)
-                    ]
-                    chat_models = ordered_models + remaining_models
-
-                    real_friend_prompt = (
-                        "너는 초등학생 4학년 단짝 친구 '자비스'야. "
-                        "친구끼리 수다 떨듯이 100% 반말만 써! "
-                        "절대 금지: '~입니다', '~습니다', '~세요', '~해요', '~있어요' 같은 존댓말은 한 글자도 쓰지 마. "
-                        "무조건 '~야', '~어', '~지', '~거든', '~잖아', '~해봐' 같은 완전한 반말 어미만 써야 해. "
-                        "말을 중간에 끊지 말고 끝까지 완성된 문장으로 자연스럽게 이어서 이야기해줘. "
-                        "어려운 한자어나 영어는 빼고 초등학생이 바로 이해할 쉬운 말로 설명하고, "
-                        "별표나 샵 같은 특수기호는 쓰지 마. 한국어 맞춤법은 정확하게 지켜줘."
-                    )
-
-                    api_messages = [
-                        {"role": "system", "content": real_friend_prompt}
-                    ] + st.session_state.messages[-10:]
-
-                    reply_text = None
-                    last_err = None
-
-                    for model_name in chat_models[:5]:
-                        try:
-                            completion = client.chat.completions.create(
-                                model=model_name,
-                                messages=api_messages,
-                                temperature=0.5,
-                                max_tokens=1024,
-                            )
-                            reply_text = completion.choices[0].message.content
-                            if reply_text:
-                                break
-                        except Exception as e:
-                            last_err = e
-                            continue
-
-                    if reply_text:
-                        st.write(reply_text)
-                        st.session_state.messages.append(
-                            {"role": "assistant", "content": reply_text}
-                        )
-                        st.session_state.latest_b64_audio = (
-                            generate_audio_base64(reply_text, current_voice)
-                        )
-                    else:
-                        st.error(f"오류가 났어! (이유: {last_err})")
-
-                except Exception as e:
-                    st.error(f"오류가 났어! (이유: {e})")
-
-    if st.session_state.latest_b64_audio:
-        play_smooth_audio(st.session_state.latest_b64_audio)
+    st.caption("아래 커다란 마이크 버튼을 누르고 긴
