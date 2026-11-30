@@ -117,7 +117,7 @@ def play_smooth_audio(b64_audio):
 # 3. 상태 초기화
 current_voice = "ko-KR-HyunsuNeural"
 welcome_msg = (
-    "어 왔어? 반가워! 나 네 단짝 친구 자비스야! "
+    "어 왔어? 반가워! 나 네 AI친구 자비스야! "
     "오늘 뭐 재밌는 거 물어볼래?"
 )
 
