@@ -27,7 +27,7 @@ page_icon_val = jarvis_logo if jarvis_logo is not None else "🎙️"
 
 st.set_page_config(page_title="자비스", page_icon=page_icon_val)
 
-# 마이크 버튼 크기 확대 및 시작하기 버튼 디자인 CSS
+# 마이크 버튼 확대 & 시작하기 버튼 글자 줄바꿈 방지(white-space: nowrap) CSS
 st.markdown(
     """
     <style>
@@ -49,15 +49,17 @@ st.markdown(
         width: 30px !important;
         height: 30px !important;
     }
-    /* 시작하기 버튼 강조 스타일 */
+    /* 시작하기 버튼이 한 줄로 시원하게 나오도록 수정 */
     div.stButton > button[kind="primary"] {
         background: linear-gradient(90deg, #FF6B00, #FF2E2E) !important;
         color: white !important;
         border: none !important;
         border-radius: 30px !important;
-        padding: 14px 36px !important;
+        padding: 14px 20px !important;
         font-size: 20px !important;
         font-weight: bold !important;
+        white-space: nowrap !important;
+        min-width: 180px !important;
         box-shadow: 0 4px 15px rgba(255, 75, 43, 0.35) !important;
     }
     </style>
@@ -125,11 +127,10 @@ if "latest_b64_audio" not in st.session_state:
 # [화면 1] 처음 들어갔을 때 나오는 중앙 인사 + 시작하기 버튼
 # ==========================================
 if not st.session_state.started:
-    st.markdown("<br><br>", unsafe_allow_html=True)
+    st.markdown("<br>", unsafe_allow_html=True)
 
-    # 로고가 있으면 가운데에 깔끔하게 표시
     if jarvis_logo is not None:
-        col_l, col_m, col_r = st.columns([1.3, 1, 1.3])
+        col_l, col_m, col_r = st.columns([1.2, 1, 1.2])
         with col_m:
             st.image(jarvis_logo, use_container_width=True)
 
@@ -145,7 +146,8 @@ if not st.session_state.started:
         unsafe_allow_html=True,
     )
 
-    btn_l, btn_m, btn_r = st.columns([1, 1.2, 1])
+    # 모바일에서도 글자가 절대 잘리지 않도록 가운데 칸 비율을 넓게(2.5) 설정
+    btn_l, btn_m, btn_r = st.columns([0.5, 2.5, 0.5])
     with btn_m:
         if st.button("시작하기", type="primary", use_container_width=True):
             st.session_state.started = True
@@ -160,7 +162,6 @@ if not st.session_state.started:
 else:
     st.title("자비스")
 
-    # 왼쪽 사이드바: 대화 저장 + 기록 지우기 + 처음 화면으로
     with st.sidebar:
         st.header("자비스 설정")
         st.caption("목소리: 중저음 남자 성우 (현수)")
@@ -193,14 +194,12 @@ else:
             st.session_state.started = False
             st.rerun()
 
-    # 초고속 Groq 무료 API 연결
     API_KEY = st.secrets["GROQ_API_KEY"]
     client = OpenAI(
         base_url="https://api.groq.com/openai/v1",
         api_key=API_KEY,
     )
 
-    # 대화 기록 말풍선 출력
     for msg in st.session_state.messages:
         if msg["role"] == "assistant":
             avatar = jarvis_logo if jarvis_logo is not None else "🤖"
@@ -209,7 +208,6 @@ else:
         with st.chat_message(msg["role"], avatar=avatar):
             st.write(msg["content"])
 
-    # 큼직해진 마이크 음성 입력 & 채팅 입력창
     st.caption("아래 커다란 마이크 버튼을 누르고 말을 다 한 뒤, 정지 버튼을 눌러줘!")
     audio_value = st.audio_input("마이크를 누르고 말하세요")
     text_prompt = st.chat_input("자비스한테 편하게 반말로 물어봐!")
@@ -238,7 +236,6 @@ else:
         except Exception:
             st.warning("야 목소리가 잘 안 들렸어! 마이크 가까이에서 천천히 다시 말해줘!")
 
-    # 진짜 친구 반말 + 중저음 남자 목소리로 대답하기
     if user_text:
         st.session_state.messages.append({"role": "user", "content": user_text})
         with st.chat_message("user", avatar="🧑"):
@@ -324,6 +321,5 @@ else:
                 except Exception as e:
                     st.error(f"오류가 났어! (이유: {e})")
 
-    # 화면 맨 아래에서 통째로 매끄럽게 재생
     if st.session_state.latest_b64_audio:
         play_smooth_audio(st.session_state.latest_b64_audio)
