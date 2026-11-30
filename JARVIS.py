@@ -27,7 +27,20 @@ page_icon_val = jarvis_logo if jarvis_logo is not None else "🎙️"
 
 st.set_page_config(page_title="자비스", page_icon=page_icon_val)
 
-# 마이크 버튼 확대 & 시작하기 버튼 글자 줄바꿈 방지(white-space: nowrap) CSS
+# 카카오톡·크롬 브라우저의 강제 영어 자동 번역 차단 스크립트
+components.html(
+    """
+    <script>
+    const doc = window.parent.document.documentElement;
+    doc.setAttribute('lang', 'ko');
+    doc.setAttribute('translate', 'no');
+    doc.classList.add('notranslate');
+    </script>
+    """,
+    height=0,
+)
+
+# 마이크 버튼 크기 확대 및 시작하기 버튼 디자인 CSS
 st.markdown(
     """
     <style>
@@ -49,7 +62,6 @@ st.markdown(
         width: 30px !important;
         height: 30px !important;
     }
-    /* 시작하기 버튼이 한 줄로 시원하게 나오도록 수정 */
     div.stButton > button[kind="primary"] {
         background: linear-gradient(90deg, #FF6B00, #FF2E2E) !important;
         color: white !important;
@@ -136,7 +148,7 @@ if not st.session_state.started:
 
     st.markdown(
         """
-        <div style="text-align: center; padding: 10px 0 25px 0;">
+        <div class="notranslate" translate="no" style="text-align: center; padding: 10px 0 25px 0;">
             <h1 style="margin-bottom: 10px;">반가워요! 자비스입니다</h1>
             <p style="font-size: 18px; color: #888888; margin: 0;">
                 궁금한 게 있으면 언제든 말로 편하게 물어보세요!
@@ -146,7 +158,6 @@ if not st.session_state.started:
         unsafe_allow_html=True,
     )
 
-    # 모바일에서도 글자가 절대 잘리지 않도록 가운데 칸 비율을 넓게(2.5) 설정
     btn_l, btn_m, btn_r = st.columns([0.5, 2.5, 0.5])
     with btn_m:
         if st.button("시작하기", type="primary", use_container_width=True):
