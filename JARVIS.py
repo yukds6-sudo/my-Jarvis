@@ -363,46 +363,21 @@ else:
         with st.chat_message("assistant", avatar=bot_avatar):
             with st.spinner("생각 중이야..."):
                 try:
-                    all_models = [m.id for m in client.models.list().data]
-                    banned_words = [
-                        "orpheus",
-                        "whisper",
-                        "guard",
-                        "tts",
-                        "playai",
-                        "canopylabs",
-                        "embed",
-                    ]
-
-                    high_accuracy_korean = [
+                    # 외계어를 뱉는 소형 모델 제외, 한국어가 가장 정확한 70B 대형 모델 고정
+                    safe_models = [
                         "llama-3.3-70b-versatile",
-                        "meta-llama/llama-4-maverick-17b-128e-instruct",
-                        "meta-llama/llama-4-scout-17b-16e-instruct",
-                        "qwen/qwen3-32b",
+                        "llama-3.1-70b-versatile",
                     ]
 
-                    ordered_models = [
-                        m for m in high_accuracy_korean if m in all_models
-                    ]
-                    remaining_models = [
-                        m
-                        for m in all_models
-                        if m not in ordered_models
-                        and not any(bad in m.lower() for bad in banned_words)
-                    ]
-                    chat_models = ordered_models + remaining_models
-
-                    # 창조주 기억 + 상상력 풍부한 장난꾸러기 찐친 지시문
                     real_friend_prompt = (
-                        "너는 지금 대화하고 있는 주인님(창조주)이 직접 코딩해서 만든 "
-                        "초등학생 4학년 단짝 친구 '자비스'야! "
-                        "절대 규칙 1: 누가 너를 만들었냐고 물으면 무조건 '네가 직접 나를 만들었잖아!'라고 대답해. "
-                        "오픈AI(OpenAI), 메타(Meta), 그록(Groq) 같은 회사 이름은 절대 말하지 마! "
-                        "절대 규칙 2: 현실적인 어른처럼 뻔하고 지루하게 대답하지 말고, "
-                        "상상력이 풍부하고 장난기 넘치는 초등학생 베프처럼 엉뚱하고 신나는 비유를 섞어서 수다 떨어줘! "
-                        "절대 규칙 3: 친구끼리 말하듯이 100% 반말만 써. "
-                        "어려운 한자어나 영어는 빼고 아주 쉬운 말로 설명하고, 특수기호는 쓰지 마.\n"
-                        f"[너를 만든 주인님(단짝 친구) 정보]\n{my_profile_text}"
+                        "너는 지금 대화하고 있는 단짝 친구(사용자)가 직접 코딩해서 만든 "
+                        "초등학생 4학년 베프 '자비스'야. "
+                        "규칙 1: 한국어 표준어와 정확한 맞춤법만 사용하고, 세상에 없는 이상한 단어를 만들지 마. "
+                        "규칙 2: 누가 너를 만들었냐고 물으면 무조건 '네가 직접 나를 만들었잖아!'라고 대답해. "
+                        "오픈AI, 메타, 그록 같은 회사 이름은 절대 말하지 마. "
+                        "규칙 3: 친구끼리 말하듯이 100% 반말만 쓰고, 유쾌하고 다정하게 수다 떨어줘. "
+                        "어려운 한자어나 영어는 빼고 초등학생이 바로 이해할 쉬운 말로 설명하고, 특수기호는 쓰지 마.\n"
+                        f"[단짝 친구(사용자) 정보]\n{my_profile_text}"
                     )
 
                     few_shot_examples = [
@@ -426,7 +401,7 @@ else:
                             "content": (
                                 "우와 그럼 우리 비밀 요원 놀이 어때? "
                                 "아니면 네가 좋아하는 거 주제로 내가 퀴즈 내줄까! "
-                                "너만 좋으면 난 우주 끝까지라도 같이 놀 준비 됐어!"
+                                "너만 좋으면 난 언제든 같이 놀 준비 됐어!"
                             ),
                         },
                     ]
@@ -440,12 +415,12 @@ else:
                     reply_text = None
                     last_err = None
 
-                    for model_name in chat_models[:5]:
+                    for model_name in safe_models:
                         try:
                             completion = client.chat.completions.create(
                                 model=model_name,
                                 messages=api_messages,
-                                temperature=0.8,
+                                temperature=0.45,
                                 max_tokens=1024,
                             )
                             raw_reply = completion.choices[0].message.content
