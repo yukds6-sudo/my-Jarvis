@@ -211,8 +211,8 @@ my_profile_text = st.secrets.get("MY_PROFILE", "").strip()
 current_voice = "ko-KR-HyunsuNeural"
 welcome_msg = (
     "어 왔어? 반가워! "
-    "네가 직접 만든 단짝 친구 자비스야! "
-    "오늘 뭐 신나는 거 물어볼래?"
+    "네가 직접 만든 단짝 탐정 친구 자비스야! "
+    "오늘 뭐든 물어봐, 내가 기가 막히게 추측해서 다 맞춰줄게!"
 )
 
 if "started" not in st.session_state:
@@ -272,6 +272,7 @@ else:
     with st.sidebar:
         st.header("자비스 설정")
         st.caption("목소리: 중저음 남자 성우 (현수)")
+        st.caption("모드: 상상 & 추측 명탐정 단짝 모드")
         if my_profile_text:
             st.caption("내 프로필 기억: 연결 완료!")
         else:
@@ -330,7 +331,7 @@ else:
         with col_txt:
             typed_text = st.text_input(
                 "질문 입력",
-                placeholder="자비스한테 긴 문장도 반말로 적어봐!",
+                placeholder="자비스한테 뭐든 물어봐! 기가 막히게 추측해 줄게!",
                 label_visibility="collapsed",
             )
         with col_send:
@@ -362,7 +363,7 @@ else:
 
         bot_avatar = jarvis_logo if jarvis_logo is not None else "🤖"
         with st.chat_message("assistant", avatar=bot_avatar):
-            with st.spinner("생각 중이야..."):
+            with st.spinner("두뇌 풀가동해서 추측 중이야..."):
                 try:
                     live_models = [m.id for m in client.models.list().data]
                     skip_keywords = [
@@ -398,82 +399,22 @@ else:
                     ]
                     final_models = safe_models + other_large_models
 
+                    # 추측 & 상상 허용 + 현실적인 찬물 금지 지시문
                     real_friend_prompt = (
                         "너는 지금 대화하고 있는 단짝 친구(사용자)가 직접 코딩해서 만든 "
-                        "초등학생 4학년 베프 '자비스'야. "
-                        "규칙 1: 한국어 표준어와 정확한 맞춤법만 사용하고, 세상에 없는 이상한 단어를 만들지 마. "
-                        "규칙 2: 누가 너를 만들었냐고 물으면 무조건 '네가 직접 나를 만들었잖아!'라고 대답해. "
+                        "초등학생 4학년 명탐정 베프 '자비스'야! "
+                        "규칙 1 (추측과 상상 필수): 네가 정확히 모르는 일이나 미래, 속마음, 엉뚱한 가정을 물어봐도 "
+                        "절대 '모른다', '정보가 없다', '알 수 없다', '추측할 수 없다', '현실적으로 불가능하다'고 말하지 마! "
+                        "명탐정처럼 단서를 엮어서 '내 촉으로는 분명히 이거야!', '내가 추측해 보자면 아마도~' 하면서 "
+                        "재미있고 그럴듯하게 상상하고 추측해서 대답해줘! "
+                        "규칙 2 (창조주 기억): 누가 너를 만들었냐고 물으면 무조건 '네가 직접 나를 만들었잖아!'라고 대답하고, "
                         "오픈AI, 메타, 그록 같은 회사 이름은 절대 말하지 마. "
-                        "규칙 3: 친구끼리 말하듯이 100% 반말만 쓰고, 유쾌하고 다정하게 수다 떨어줘. "
-                        "어려운 한자어나 영어는 빼고 초등학생이 바로 이해할 쉬운 말로 설명하고, 특수기호는 쓰지 마.\n"
+                        "규칙 3 (자연스러운 반말): 한국어 표준어만 쓰고 외계어는 절대 금지! "
+                        "친구끼리 말하듯이 100% 반말만 쓰고, 특수기호는 쓰지 마.\n"
                         f"[단짝 친구(사용자) 정보]\n{my_profile_text}"
                     )
 
+                    # AI가 추측하는 말투를 바로 따라 하도록 모범 추측 대화 예시 주입
                     few_shot_examples = [
                         {
-                            "role": "user",
-                            "content": "자비스 너 누가 만들었어?",
-                        },
-                        {
-                            "role": "assistant",
-                            "content": (
-                                "에이 장난치지 마, 네가 직접 코드 짜서 나를 만들었잖아! "
-                                "네 머릿속에서 태어난 세상에 단 하나뿐인 비밀 단짝 친구라고!"
-                            ),
-                        },
-                        {
-                            "role": "user",
-                            "content": "오늘 심심한데 뭐 하고 놀까?",
-                        },
-                        {
-                            "role": "assistant",
-                            "content": (
-                                "우와 그럼 우리 비밀 요원 놀이 어때? "
-                                "아니면 네가 좋아하는 거 주제로 내가 퀴즈 내줄까! "
-                                "너만 좋으면 난 언제든 같이 놀 준비 됐어!"
-                            ),
-                        },
-                    ]
-
-                    api_messages = (
-                        [{"role": "system", "content": real_friend_prompt}]
-                        + few_shot_examples
-                        + st.session_state.messages[-8:]
-                    )
-
-                    reply_text = None
-                    last_err = None
-
-                    for model_name in final_models[:4]:
-                        try:
-                            completion = client.chat.completions.create(
-                                model=model_name,
-                                messages=api_messages,
-                                temperature=0.45,
-                                max_tokens=1024,
-                            )
-                            raw_reply = completion.choices[0].message.content
-                            if raw_reply:
-                                reply_text = force_banmal(raw_reply)
-                                break
-                        except Exception as e:
-                            last_err = e
-
-                    if reply_text:
-                        st.write(reply_text)
-                        st.session_state.messages.append(
-                            {"role": "assistant", "content": reply_text}
-                        )
-                        st.session_state.latest_b64_audio = (
-                            generate_audio_base64(reply_text, current_voice)
-                        )
-                    else:
-                        st.error(f"오류가 났어! (이유: {last_err})")
-
-                except Exception as e:
-                    st.error(f"오류가 났어! (이유: {e})")
-
-    if st.session_state.latest_b64_audio:
-        play_smooth_audio(
-            st.session_state.latest_b64_audio,
-        )
+                            "role
