@@ -116,7 +116,7 @@ def play_smooth_audio(b64_audio):
     )
     components.html(audio_html, height=55)
 
-# 3. 혹시 튀어나오는 존댓말을 자연스러운 반말로 자동 교정하는 안전장치
+# 3. 존댓말을 자연스러운 반말로 자동 교정하는 안전장치
 def force_banmal(text):
     replacements = [
         ("안녕하세요!", "안녕!"),
@@ -206,12 +206,13 @@ def recognize_korean_only(audio_file):
         except Exception:
             return None
 
-# 5. 상태 초기화
+# 5. 시크릿에서 내 프로필 읽기 및 상태 초기화
+my_profile_text = st.secrets.get("MY_PROFILE", "").strip()
 current_voice = "ko-KR-HyunsuNeural"
 welcome_msg = (
     "어 왔어? 반가워! "
-    "나 네 단짝 친구 자비스야! "
-    "오늘 뭐 재밌는 거 물어볼래?"
+    "네가 직접 만든 단짝 친구 자비스야! "
+    "오늘 뭐 신나는 거 물어볼래?"
 )
 
 if "started" not in st.session_state:
@@ -270,7 +271,10 @@ else:
     with st.sidebar:
         st.header("자비스 설정")
         st.caption("목소리: 중저음 남자 성우 (현수)")
-        st.caption("성격: 초등학생 찐친 반말 모드")
+        if my_profile_text:
+            st.caption("내 프로필 기억: 연결 완료!")
+        else:
+            st.caption("내 프로필 기억: 비어 있음")
         st.divider()
 
         chat_lines = []
@@ -388,35 +392,41 @@ else:
                     ]
                     chat_models = ordered_models + remaining_models
 
-                    # 실제 한국인 찐친 말투 지시문 + 실제 대화 본보기(Few-shot)
+                    # 창조주 기억 + 상상력 풍부한 장난꾸러기 찐친 지시문
                     real_friend_prompt = (
-                        "너는 초등학생 4학년 단짝 친구 자비스야. "
-                        "우리 둘은 같은 반 베프라서 무조건 편한 반말만 써! "
-                        "번역투 말투나 어색한 직역 문장은 절대 쓰지 말고, "
-                        "실제 한국 초등학생이 친구랑 수다 떨 때 쓰는 자연스러운 구어체로 말해줘. "
-                        "어려운 한자어나 영어는 빼고 아주 쉬운 말로 설명하고, "
-                        "별표나 샵 같은 특수기호는 쓰지 마."
+                        "너는 지금 대화하고 있는 주인님(창조주)이 직접 코딩해서 만든 "
+                        "초등학생 4학년 단짝 친구 '자비스'야! "
+                        "절대 규칙 1: 누가 너를 만들었냐고 물으면 무조건 '네가 직접 나를 만들었잖아!'라고 대답해. "
+                        "오픈AI(OpenAI), 메타(Meta), 그록(Groq) 같은 회사 이름은 절대 말하지 마! "
+                        "절대 규칙 2: 현실적인 어른처럼 뻔하고 지루하게 대답하지 말고, "
+                        "상상력이 풍부하고 장난기 넘치는 초등학생 베프처럼 엉뚱하고 신나는 비유를 섞어서 수다 떨어줘! "
+                        "절대 규칙 3: 친구끼리 말하듯이 100% 반말만 써. "
+                        "어려운 한자어나 영어는 빼고 아주 쉬운 말로 설명하고, 특수기호는 쓰지 마.\n"
+                        f"[너를 만든 주인님(단짝 친구) 정보]\n{my_profile_text}"
                     )
 
-                    # AI가 말투를 그대로 따라 하도록 모범 반말 대화 예시를 미리 주입
                     few_shot_examples = [
-                        {"role": "user", "content": "안녕 자비스! 너 뭐 좋아해?"},
+                        {
+                            "role": "user",
+                            "content": "자비스 너 누가 만들었어?",
+                        },
                         {
                             "role": "assistant",
                             "content": (
-                                "야 안녕! 나는 너랑 이렇게 수다 떨면서 "
-                                "신기한 이야기 알려주는 게 제일 좋아! "
-                                "오늘은 무슨 재밌는 얘기 해볼까?"
+                                "에이 장난치지 마, 네가 직접 코드 짜서 나를 만들었잖아! "
+                                "네 머릿속에서 태어난 세상에 단 하나뿐인 비밀 단짝 친구라고!"
                             ),
                         },
-                        {"role": "user", "content": "하늘은 왜 파란색이야?"},
+                        {
+                            "role": "user",
+                            "content": "오늘 심심한데 뭐 하고 놀까?",
+                        },
                         {
                             "role": "assistant",
                             "content": (
-                                "우와 그거 진짜 신기하지! "
-                                "햇빛에는 여러 가지 색깔이 숨어 있는데, "
-                                "하늘을 지나오면서 파란색 빛이 사방으로 퍼져서 "
-                                "우리 눈에 파랗게 보이는 거야!"
+                                "우와 그럼 우리 비밀 요원 놀이 어때? "
+                                "아니면 네가 좋아하는 거 주제로 내가 퀴즈 내줄까! "
+                                "너만 좋으면 난 우주 끝까지라도 같이 놀 준비 됐어!"
                             ),
                         },
                     ]
@@ -435,7 +445,7 @@ else:
                             completion = client.chat.completions.create(
                                 model=model_name,
                                 messages=api_messages,
-                                temperature=0.6,
+                                temperature=0.8,
                                 max_tokens=1024,
                             )
                             raw_reply = completion.choices[0].message.content
