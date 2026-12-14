@@ -2,7 +2,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from openai import OpenAI
 import edge_tts, asyncio, speech_recognition as sr
-import os, io, wave, tempfile, re, base64
+import os, io, wave, tempfile, re, base64, json, urllib.parse
 from datetime import datetime
 from PIL import Image, ImageDraw
 
@@ -17,7 +17,7 @@ def get_clean_logo():
     return None
 
 jarvis_logo = get_clean_logo()
-st.set_page_config(page_title="자비스", page_icon=jarvis_logo or "🎙️")
+st.set_page_config(page_title="자비스 통화", page_icon=jarvis_logo or "📞")
 
 components.html(
     "<script>"
@@ -28,14 +28,66 @@ components.html(
     height=0,
 )
 
+# 피클(Pickle) 스타일 전화 통화 화면 & 제어 버튼 CSS
 st.markdown(
-    "<style>"
-    "[data-testid='stAudioInput']{padding:10px 0}"
-    "[data-testid='stAudioInput']>div{min-height:75px!important;border-radius:16px!important;border:2px solid #FF4B2B!important;padding:8px 16px!important}"
-    "[data-testid='stAudioInput'] button{width:54px!important;height:54px!important;transform:scale(1.15)}"
-    "[data-testid='stAudioInput'] button svg{width:30px!important;height:30px!important}"
-    "div.stButton>button[kind='primary']{background:linear-gradient(90deg,#FF6B00,#FF2E2E)!important;color:#fff!important;border:none!important;border-radius:30px!important;padding:14px 20px!important;font-size:20px!important;font-weight:bold!important;white-space:nowrap!important;min-width:180px!important}"
-    "</style>",
+    """
+    <style>
+    .call-header {
+        background: linear-gradient(145deg, #12151e, #1e2433);
+        border: 1px solid #2e374d;
+        border-radius: 24px;
+        padding: 20px;
+        text-align: center;
+        margin-bottom: 15px;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+    .call-badge {
+        display: inline-block;
+        background: rgba(46, 204, 113, 0.18);
+        color: #2ecc71;
+        padding: 4px 14px;
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: bold;
+        margin-bottom: 8px;
+    }
+    .pulse-ring {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        background: #2ecc71;
+        border-radius: 50%;
+        margin-right: 6px;
+        animation: pulse 1.4s infinite;
+    }
+    @keyframes pulse {
+        0% { transform: scale(0.95); opacity: 1; }
+        70% { transform: scale(1.6); opacity: 0; }
+        100% { transform: scale(0.95); opacity: 0; }
+    }
+    [data-testid='stAudioInput']{padding:8px 0}
+    [data-testid='stAudioInput']>div{
+        min-height:76px!important;
+        border-radius:20px!important;
+        border:2px solid #2ecc71!important;
+        padding:8px 16px!important;
+    }
+    [data-testid='stAudioInput'] button{width:54px!important;height:54px!important;transform:scale(1.15)}
+    [data-testid='stAudioInput'] button svg{width:30px!important;height:30px!important}
+    div.stButton>button[kind='primary']{
+        background:linear-gradient(90deg,#2ecc71,#27ae60)!important;
+        color:#fff!important;border:none!important;border-radius:30px!important;
+        padding:14px 20px!important;font-size:20px!important;font-weight:bold!important;
+    }
+    .action-card {
+        background: #1b2234;
+        border-left: 4px solid #3498db;
+        padding: 12px 16px;
+        border-radius: 12px;
+        margin: 10px 0;
+    }
+    </style>
+    """,
     unsafe_allow_html=True,
 )
 
@@ -58,8 +110,8 @@ def make_audio(text, voice="ko-KR-HyunsuNeural"):
 
 def play_audio(b64):
     if b64:
-        html = f'<audio controls autoplay style="width:100%;height:40px;"><source src="data:audio/mp3;base64,{b64}" type="audio/mp3"></audio>'
-        components.html(html, height=55)
+        html = f'<audio controls autoplay style="width:100%;height:38px;"><source src="data:audio/mp3;base64,{b64}" type="audio/mp3"></audio>'
+        components.html(html, height=50)
 
 def force_banmal(text):
     pairs = [
@@ -110,15 +162,36 @@ def recognize_korean(audio_file):
         audio_file.seek(0)
         return _stt_part(rec, audio_file) or None
 
+# 스마트폰 원격 제어 명령어 해석기 (딥링크 및 실행 액션 생성)
+def build_phone_action(action_type, param=""):
+    q = urllib.parse.quote(param)
+    actions = {
+        "youtube": ("유튜브 실행 / 검색", f"https://m.youtube.com/results?search_query={q}" if param else "https://m.youtube.com"),
+        "naver": ("네이버 검색 열기", f"https://m.search.naver.com/search.naver?query={q}" if param else "https://m.naver.com"),
+        "map": ("네이버 지도 / 길찾기", f"https://m.map.naver.com/search2/search.naver?query={q}" if param else "https://m.map.naver.com"),
+        "call": ("전화 다이얼 열기", f"tel:{re.sub(r'[^0-9+]', '', param)}"),
+        "sms": ("문자 메시지 앱 열기", f"sms:{re.sub(r'[^0-9+]', '', param)}"),
+        "music": ("유튜브 뮤직 실행", f"https://music.youtube.com/search?q={q}" if param else "https://music.youtube.com"),
+        "weather": ("오늘 날씨 확인", "https://m.search.naver.com/search.naver?query=오늘+날씨"),
+        "news": ("최신 뉴스 보기", "https://news.naver.com"),
+    }
+    return actions.get(action_type)
+
 my_profile = st.secrets.get("MY_PROFILE", "").strip()
 voice_id = "ko-KR-HyunsuNeural"
-welcome_msg = "어 왔어? 반가워! 나는 너만의 AI 자비스야! 오늘 뭐든 물어봐!"
+welcome_msg = "안녕하세요, 저는 성현님만의 AI비서 자비스입니다. 궁금하신게 있으신가요?"
 
 st.session_state.setdefault("started", False)
+st.session_state.setdefault("call_start_time", None)
+st.session_state.setdefault("phone_control", True)
+st.session_state.setdefault("pending_action", None)
 st.session_state.setdefault("messages", [{"role": "assistant", "content": welcome_msg}])
 st.session_state.setdefault("last_audio_id", None)
 st.session_state.setdefault("latest_b64_audio", None)
 
+# ==========================================
+# [화면 1] 전화 수신 대기 화면 (피클 스타일)
+# ==========================================
 if not st.session_state.started:
     st.markdown("<br>", unsafe_allow_html=True)
     if jarvis_logo is not None:
@@ -127,43 +200,89 @@ if not st.session_state.started:
             st.image(jarvis_logo, use_container_width=True)
     st.markdown(
         '<div class="notranslate" translate="no" style="text-align:center;padding:10px 0 25px 0;">'
-        '<h1>반가워요! 자비스입니다</h1>'
-        '<p style="font-size:18px;color:#888;">궁금한 게 있으면 언제든 말로 편하게 물어보세요!</p>'
+        '<p style="color:#2ecc71;font-weight:bold;margin-bottom:4px;">📞 실시간 AI 음성 통화 대기 중</p>'
+        '<h1 style="margin-top:0;">자비스 (JARVIS)</h1>'
+        '<p style="font-size:16px;color:#999;">통화를 연결하면 성현님의 폰 제어와 실시간 대화가 시작됩니다</p>'
         '</div>',
         unsafe_allow_html=True,
     )
     _, bm, _ = st.columns([0.5, 2.5, 0.5])
     with bm:
-        if st.button("시작하기", type="primary", use_container_width=True):
+        if st.button("📞 통화 연결하기", type="primary", use_container_width=True):
             st.session_state.started = True
+            st.session_state.call_start_time = datetime.now()
             st.session_state.latest_b64_audio = make_audio(welcome_msg, voice_id)
             st.rerun()
+
+# ==========================================
+# [화면 2] 피클 스타일 실시간 통화 & 폰 제어 화면
+# ==========================================
 else:
-    st.title("자비스")
+    # 상단 통화 상태 카드
+    elapsed = "00:00"
+    if st.session_state.call_start_time:
+        sec = int((datetime.now() - st.session_state.call_start_time).total_seconds())
+        elapsed = f"{sec // 60:02d}:{sec % 60:02d}"
+
+    st.markdown(
+        f"""
+        <div class="call-header">
+            <div class="call-badge"><span class="pulse-ring"></span>자비스와 통화 연결됨 ({elapsed})</div>
+            <h2 style="margin:4px 0;color:#ffffff;">JARVIS AI</h2>
+            <p style="margin:0;font-size:13px;color:#a0aec0;">성현님 전용 비서 · 실시간 음성 & 기기 제어 모드</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # 제어권 ON/OFF 토글 버튼 및 통화 종료 버튼 바
+    col_ctrl, col_end = st.columns([2, 1])
+    with col_ctrl:
+        st.session_state.phone_control = st.toggle(
+            "📱 폰 제어권 허용 (자비스 원격 조작)",
+            value=st.session_state.phone_control,
+        )
+    with col_end:
+        if st.button("🔴 통화 종료", use_container_width=True):
+            st.session_state.started = False
+            st.session_state.latest_b64_audio = None
+            st.rerun()
+
+    if st.session_state.phone_control:
+        st.caption("✅ 제어권 ON: '유튜브 틀어줘', '네이버 검색해줘', '지도 켜줘', '전화 걸어줘' 등으로 폰을 조종할 수 있어!")
+    else:
+        st.caption("🔒 제어권 잠금: 현재 자비스의 폰 조작 권한이 차단되어 있어. (대화만 가능)")
+
     with st.sidebar:
-        st.header("자비스 설정")
+        st.header("자비스 통화 설정")
         st.caption("목소리: 중저음 남자 성우 (현수)")
-        st.caption("모드: 상상 & 추측 탐정 단짝 모드")
+        st.caption("제어권 상태: " + ("허용됨 (ON)" if st.session_state.phone_control else "차단됨 (OFF)"))
         st.caption("내 프로필 기억: " + ("연결 완료!" if my_profile else "비어 있음"))
         st.divider()
         txt_log = "\n\n".join(
-            f"[{'자비스' if m['role']=='assistant' else '나'}]\n{m['content']}"
+            f"[{'자비스' if m['role']=='assistant' else '성현님'}]\n{m['content']}"
             for m in st.session_state.messages
         )
         st.download_button(
-            "대화 기록 저장 (.txt)",
+            "통화 기록 저장 (.txt)",
             data=txt_log.encode("utf-8"),
-            file_name=f"jarvis_{datetime.now().strftime('%Y%m%d_%H%M')}.txt",
+            file_name=f"jarvis_call_{datetime.now().strftime('%Y%m%d_%H%M')}.txt",
             mime="text/plain",
             use_container_width=True,
         )
-        if st.button("대화 기록 지우기", use_container_width=True):
+        if st.button("대화 내용 비우기", use_container_width=True):
             st.session_state.messages = [{"role": "assistant", "content": welcome_msg}]
+            st.session_state.pending_action = None
             st.session_state.latest_b64_audio = None
             st.rerun()
-        if st.button("처음 인사 화면으로", use_container_width=True):
-            st.session_state.started = False
-            st.rerun()
+
+    # 자비스가 폰 제어 명령을 내렸을 때 즉시 실행 카드 표시
+    if st.session_state.pending_action and st.session_state.phone_control:
+        act_title, act_url = st.session_state.pending_action
+        st.markdown(f'<div class="action-card">📲 <b>자비스 폰 제어 실행 준비:</b> {act_title}</div>', unsafe_allow_html=True)
+        st.link_button(f"🚀 지금 바로 [{act_title}] 실행하기", act_url, use_container_width=True)
+        # 자동 팝업 오픈 시도 스크립트
+        components.html(f"<script>window.open('{act_url}', '_blank');</script>", height=0)
 
     client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=st.secrets["GROQ_API_KEY"])
 
@@ -172,12 +291,11 @@ else:
         with st.chat_message(m["role"], avatar=av):
             st.write(m["content"])
 
-    st.caption("커다란 마이크 버튼을 누르고 편하게 말한 뒤 정지 버튼을 눌러줘!")
-    audio_val = st.audio_input("마이크를 누르고 말하세요")
+    audio_val = st.audio_input("🎙️ 말하기 버튼을 누르고 통화하듯 말해봐!")
 
     with st.form("txt_form", clear_on_submit=True):
         c1, c2 = st.columns([4, 1])
-        typed = c1.text_input("질문", placeholder="자비스한테 뭐든 물어봐! 기가 막히게 추측해 줄게!", label_visibility="collapsed")
+        typed = c1.text_input("메시지", placeholder="자비스에게 말하거나 폰 명령 내리기 (예: 유튜브 열어줘)", label_visibility="collapsed")
         sent = c2.form_submit_button("전송", use_container_width=True)
 
     user_text = None
@@ -185,10 +303,10 @@ else:
         user_text = typed.strip()
     elif audio_val is not None and audio_val.file_id != st.session_state.last_audio_id:
         st.session_state.last_audio_id = audio_val.file_id
-        with st.spinner("한국어 목소리 받아적는 중..."):
+        with st.spinner("음성 듣는 중..."):
             user_text = recognize_korean(audio_val)
         if not user_text:
-            st.warning("야 목소리가 잘 안 들렸어! 마이크 가까이에서 다시 말해줘!")
+            st.warning("목소리가 잘 안 들렸어! 가까이서 다시 말해줘!")
 
     if user_text:
         st.session_state.messages.append({"role": "user", "content": user_text})
@@ -196,46 +314,68 @@ else:
             st.write(user_text)
 
         with st.chat_message("assistant", avatar=jarvis_logo or "🤖"):
-            with st.spinner("두뇌 풀가동해서 추측 중이야..."):
+            with st.spinner("자비스가 생각하고 조작하는 중..."):
                 try:
                     live = [m.id for m in client.models.list().data]
                     skip = ["whisper", "guard", "tts", "orpheus", "playai", "canopylabs", "embed", "scout", "8b", "instant", "gemma", "distil", "compound"]
                     pref = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen/qwen3-32b", "meta-llama/llama-4-maverick-17b-128e-instruct"]
                     models = [m for m in pref if m in live] + [m for m in live if m not in pref and not any(k in m.lower() for k in skip)]
 
-                    sys_prompt = (
-                        "너는 지금 대화하고 있는 단짝 친구(사용자)가 직접 코딩해서 만든 초등학생 4학년 명탐정 베프 자비스야. "
-                        "규칙1(추측과 상상 필수): 네가 정확히 모르는 일이나 미래, 속마음, 엉뚱한 가정을 물어봐도 절대 모른다, 정보가 없다, 알 수 없다, 추측할 수 없다, 현실적으로 불가능하다고 말하지 마. "
-                        "명탐정처럼 단서를 엮어서 내 촉으로는 분명히 이거야, 내가 추측해 보자면 아마도 하면서 재미있고 그럴듯하게 상상하고 추측해서 대답해줘. "
-                        "규칙2(창조주 기억): 누가 너를 만들었냐고 물으면 무조건 네가 직접 나를 만들었잖아라고 대답하고 오픈AI, 메타, 그록 같은 회사 이름은 절대 말하지 마. "
-                        "규칙3(자연스러운 반말): 한국어 표준어만 쓰고 외계어는 절대 금지. 친구끼리 말하듯 100% 반말만 쓰고 특수기호는 쓰지 마.\n"
-                        f"[단짝 친구 정보]\n{my_profile}"
+                    control_rule = (
+                        "현재 성현님이 너에게 스마트폰 제어권을 허용했어! "
+                        "만약 성현님이 유튜브, 네이버 검색, 지도/길찾기, 전화 걸기, 문자 보내기, 음악 재생, 날씨, 뉴스 실행을 요청하면, "
+                        "대답 맨 마지막 줄에 반드시 [ACTION:종류|검색어또는번호] 형식을 정확히 한 줄 붙여줘. "
+                        "종류는 youtube, naver, map, call, sms, music, weather, news 중 하나만 써야 해. "
+                        "예시1: 유튜브에서 아이유 노래 틀어줘 -> 대답 끝에 [ACTION:youtube|아이유 노래] "
+                        "예시2: 강남역 지도 켜줘 -> 대답 끝에 [ACTION:map|강남역] "
+                        "예시3: 01012345678로 전화 걸어줘 -> 대답 끝에 [ACTION:call|01012345678] "
+                        "단순 대화일 때는 [ACTION:...] 태그를 절대 붙이지 마."
+                        if st.session_state.phone_control
+                        else "현재 성현님이 스마트폰 제어권을 잠금(OFF) 상태로 두었어. 만약 폰 조작을 시키면 '지금 제어권 버튼이 꺼져 있어서 내가 폰을 건드릴 수 없어! 위에서 제어권 허용 버튼을 켜줘!'라고 안내해."
                     )
 
-                    samples = [
-                        ("user", "자비스, 내가 지금 무슨 생각 하고 있는지 맞춰봐!"),
-                        ("assistant", "흐음 내 탐정 레이더가 지금 삐빅거리고 있어! 내가 추측해 보자면 너 지금 오늘 맛있는 거 먹을 생각하거나 나한테 또 무슨 신기한 질문 던질지 머릿속으로 작전 짜고 있지? 딱 걸렸어!"),
-                        ("user", "만약 내가 투명인간이 되면 뭐 할 것 같아?"),
-                        ("assistant", "우와 그거 완전 대박인데! 내가 추측해 보건대 너는 제일 먼저 아무도 모르게 맛있는 간식 창고에 몰래 들어가서 젤리랑 과자 챙긴 다음에 친구들 옆에서 갑자기 목소리만 내서 깜짝 놀래킬 것 같아! 맞지?"),
-                    ]
-                    few_shots = [{"role": r, "content": c} for r, c in samples]
-                    api_msgs = [{"role": "system", "content": sys_prompt}] + few_shots + st.session_state.messages[-8:]
+                    sys_prompt = (
+                        "너는 지금 성현님과 실시간 전화 통화 중인 단짝 AI 비서 '자비스'야. "
+                        "규칙1(전화 통화 말투): 실제 친구랑 전화 통화하듯이 자연스럽고 생생한 한국어 구어체 반말로 대답해. 외계어나 이상한 단어는 절대 금지. "
+                        "규칙2(추측과 상상): 모르는 걸 물어봐도 절대 모른다거나 할 수 없다고 하지 말고 탐정처럼 재미있게 추측해서 대답해. "
+                        "규칙3(창조주 기억): 누가 만들었냐고 물으면 성현님이 직접 만들었다고 대답해. "
+                        f"규칙4(폰 제어권): {control_rule}\n"
+                        f"[성현님 정보]\n{my_profile}"
+                    )
+
+                    api_msgs = [{"role": "system", "content": sys_prompt}] + st.session_state.messages[-8:]
 
                     reply, err = None, None
                     for m_name in models[:4]:
                         try:
-                            res = client.chat.completions.create(model=m_name, messages=api_msgs, temperature=0.68, max_tokens=1024)
+                            res = client.chat.completions.create(model=m_name, messages=api_msgs, temperature=0.65, max_tokens=1024)
                             raw = res.choices[0].message.content
                             if raw:
-                                reply = force_banmal(raw)
+                                reply = raw
                                 break
                         except Exception as e:
                             err = e
 
                     if reply:
-                        st.write(reply)
-                        st.session_state.messages.append({"role": "assistant", "content": reply})
-                        st.session_state.latest_b64_audio = make_audio(reply, voice_id)
+                        # [ACTION:종류|파라미터] 태그 추출 및 실행 연결
+                        action_match = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
+                        clean_reply = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
+                        clean_reply = force_banmal(clean_reply)
+
+                        if action_match and st.session_state.phone_control:
+                            act_type = action_match.group(1).lower().strip()
+                            act_param = action_match.group(2).strip()
+                            built = build_phone_action(act_type, act_param)
+                            if built:
+                                st.session_state.pending_action = built
+                        else:
+                            st.session_state.pending_action = None
+
+                        st.write(clean_reply)
+                        st.session_state.messages.append({"role": "assistant", "content": clean_reply})
+                        st.session_state.latest_b64_audio = make_audio(clean_reply, voice_id)
+                        if st.session_state.pending_action:
+                            st.rerun()
                     else:
                         st.error(f"오류가 났어! ({err})")
                 except Exception as e:
