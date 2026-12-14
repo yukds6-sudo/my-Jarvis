@@ -26,21 +26,11 @@ components.html(
 )
 
 st.markdown(
-    """
-    <style>
-    [data-testid='stAudioInput'] > div {
-        min-height: 76px !important; border-radius: 20px !important;
-        border: 2px solid #34c759 !important; padding: 8px 16px !important;
-    }
-    [data-testid='stAudioInput'] button {
-        width: 54px !important; height: 54px !important; transform: scale(1.15);
-    }
-    .action-card {
-        background: #1b2234; border-left: 4px solid #3498db;
-        padding: 12px 16px; border-radius: 12px; margin: 10px 0;
-    }
-    </style>
-    """,
+    "<style>"
+    "[data-testid='stAudioInput']>div{min-height:76px!important;border-radius:20px!important;border:2px solid #34c759!important;padding:8px 16px!important}"
+    "[data-testid='stAudioInput'] button{width:54px!important;height:54px!important;transform:scale(1.15)}"
+    ".action-card{background:#1b2234;border-left:4px solid #3498db;padding:12px 16px;border-radius:12px;margin:10px 0}"
+    "</style>",
     unsafe_allow_html=True,
 )
 
@@ -147,7 +137,6 @@ st.session_state.setdefault("messages", [{"role": "assistant", "content": welcom
 st.session_state.setdefault("last_audio", None)
 st.session_state.setdefault("b64_audio", None)
 
-# URL 쿼리 파라미터로 통화 연결/끊기 신호 처리
 qp = st.query_params
 if qp.get("call") == "accept" and not st.session_state.started:
     st.session_state.started = True
@@ -165,7 +154,6 @@ elif qp.get("call") == "decline":
     st.query_params.clear()
     st.toast("통화를 거절했습니다.")
 
-# 하얀색 수화기 SVG 아이콘
 PHONE_SVG = (
     '<svg viewBox="0 0 24 24" width="28" height="28" fill="#ffffff">'
     '<path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24'
@@ -175,7 +163,7 @@ PHONE_SVG = (
 )
 
 # ==========================================
-# [화면 1] 검은색 알약 칸 안에 빨강·초록 원형 수화기 버튼이 들어간 수신 화면
+# [화면 1] 검정색 알약 칸 안에 빨강·초록 원형 수화기 버튼이 들어간 수신 화면
 # ==========================================
 if not st.session_state.started:
     st.markdown("<br>", unsafe_allow_html=True)
@@ -183,59 +171,19 @@ if not st.session_state.started:
         _, cm, _ = st.columns([1.3, 1, 1.3])
         cm.image(logo, use_container_width=True)
 
-    st.markdown(
+    components.html(
         f"""
-        <div class="notranslate" translate="no" style="text-align:center;padding:10px 0 10px 0;">
-            <h1 style="margin:0;font-size:34px;font-weight:800;">자비스</h1>
-            <p style="font-size:15px;color:#8e8e93;margin:6px 0 28px 0;">JARVIS AI 통화</p>
-
-            <!-- 검정색 알약(캡슐) 컨테이너 내부에 빨강(좌)·초록(우) 원형 버튼 배치 -->
-            <div style="
-                width: 280px;
-                height: 84px;
-                margin: 0 auto;
-                background: #0b0c10;
-                border: 2px solid #2c2f3a;
-                border-radius: 999px;
-                padding: 0 12px;
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                box-shadow: 0 12px 28px rgba(0,0,0,0.55);
-            ">
-                <!-- 왼쪽 빨간색 원형 수화기 (거절) -->
-                <a href="?call=decline" target="_self" style="
-                    width: 62px;
-                    height: 62px;
-                    border-radius: 50%;
-                    background: #ff3b30;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    text-decoration: none;
-                    box-shadow: 0 4px 14px rgba(255,59,48,0.5);
-                    transform: rotate(135deg);
-                ">{PHONE_SVG}</a>
-
-                <!-- 가운데 점 3개 화살표 장식 -->
+        <div style="text-align:center;font-family:-apple-system,sans-serif;color:#ffffff;padding-top:6px;">
+            <div style="font-size:34px;font-weight:800;margin:0;">자비스</div>
+            <div style="font-size:15px;color:#8e8e93;margin:6px 0 28px 0;">JARVIS AI 통화</div>
+            <div style="width:280px;height:84px;margin:0 auto;background:#0b0c10;border:2px solid #2c2f3a;border-radius:999px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 12px 28px rgba(0,0,0,0.55);">
+                <button onclick="window.parent.location.search='?call=decline'" style="width:62px;height:62px;border-radius:50%;background:#ff3b30;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(255,59,48,0.5);transform:rotate(135deg);">{PHONE_SVG}</button>
                 <div style="color:#666;font-size:16px;letter-spacing:4px;user-select:none;">•••</div>
-
-                <!-- 오른쪽 초록색 원형 수화기 (연결) -->
-                <a href="?call=accept" target="_self" style="
-                    width: 62px;
-                    height: 62px;
-                    border-radius: 50%;
-                    background: #34c759;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    text-decoration: none;
-                    box-shadow: 0 4px 14px rgba(52,199,89,0.5);
-                ">{PHONE_SVG}</a>
+                <button onclick="window.parent.location.search='?call=accept'" style="width:62px;height:62px;border-radius:50%;background:#34c759;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(52,199,89,0.5);">{PHONE_SVG}</button>
             </div>
         </div>
         """,
-        unsafe_allow_html=True,
+        height=215,
     )
 
 # ==========================================
@@ -247,10 +195,14 @@ else:
 
     components.html(
         f"""
-        <div style="background:#0b0c10;border:2px solid #2c2f3a;border-radius:26px;
-        padding:18px;text-align:center;font-family:sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.45);">
-            <div style="font-size:24px;font-weight:700;color:#fff;margin-bottom:4px;">자비스</div>
-            <div id="tm" style="font-size:28px;font-weight:600;color:#34c759;letter-spacing:1.5px;">00:00</div>
+        <div style="font-family:-apple-system,sans-serif;">
+            <div style="background:#0b0c10;border:2px solid #2c2f3a;border-radius:26px;padding:18px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,0.45);">
+                <div style="font-size:24px;font-weight:700;color:#fff;margin-bottom:4px;">자비스</div>
+                <div id="tm" style="font-size:28px;font-weight:600;color:#34c759;letter-spacing:1.5px;">00:00</div>
+            </div>
+            <div style="width:180px;height:76px;margin:12px auto 0 auto;background:#0b0c10;border:2px solid #2c2f3a;border-radius:999px;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(0,0,0,0.45);">
+                <button onclick="window.parent.location.search='?call=end'" style="width:58px;height:58px;border-radius:50%;background:#ff3b30;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(255,59,48,0.5);transform:rotate(135deg);">{PHONE_SVG}</button>
+            </div>
         </div>
         <script>
             const s = {st.session_state.call_ts};
@@ -264,39 +216,7 @@ else:
             tick(); setInterval(tick, 1000);
         </script>
         """,
-        height=115,
-    )
-
-    # 통화 중 검정색 알약 바 안의 빨간색 끊기 수화기 버튼
-    st.markdown(
-        f"""
-        <div style="
-            width: 180px;
-            height: 76px;
-            margin: 6px auto 12px auto;
-            background: #0b0c10;
-            border: 2px solid #2c2f3a;
-            border-radius: 999px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-shadow: 0 8px 20px rgba(0,0,0,0.45);
-        ">
-            <a href="?call=end" target="_self" style="
-                width: 58px;
-                height: 58px;
-                border-radius: 50%;
-                background: #ff3b30;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                text-decoration: none;
-                box-shadow: 0 4px 14px rgba(255,59,48,0.5);
-                transform: rotate(135deg);
-            ">{PHONE_SVG}</a>
-        </div>
-        """,
-        unsafe_allow_html=True,
+        height=205,
     )
 
     st.session_state.ctrl = st.toggle("📱 폰 제어권 허용 (앱·검색·전화 실행)", value=st.session_state.ctrl)
@@ -357,41 +277,4 @@ else:
 
                     c_rule = (
                         "제어권 ON: 유튜브, 네이버, 지도, 전화, 문자, 음악, 날씨, 뉴스 요청 시 "
-                        "대답 끝에 [ACTION:종류|검색어] 붙여줘(종류: youtube,naver,map,call,sms,music,weather,news)."
-                        if st.session_state.ctrl
-                        else "제어권 OFF: 폰 조작 요청 시 위에서 제어권 허용 버튼을 켜달라고 말해."
-                    )
-                    sys_p = (
-                        "너는 성현님과 통화 중인 단짝 AI 비서 자비스야. "
-                        "자연스러운 한국어 반말로 대답하고 외계어는 쓰지 마. "
-                        "모르는 걸 물어봐도 탐정처럼 재미있게 추측해서 대답해. "
-                        "누가 만들었냐고 물으면 성현님이 직접 만들었다고 대답해. "
-                        f"{c_rule}\n[성현님 정보]\n{my_profile}"
-                    )
-
-                    msgs = [{"role": "system", "content": sys_p}] + st.session_state.messages[-8:]
-                    reply, err = None, None
-                    for mn in models[:3]:
-                        try:
-                            res = client.chat.completions.create(model=mn, messages=msgs, temperature=0.65, max_tokens=1024)
-                            if res.choices[0].message.content:
-                                reply = res.choices[0].message.content
-                                break
-                        except Exception as e:
-                            err = e
-
-                    if reply:
-                        am = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
-                        clean = to_banmal(re.sub(r"\[ACTION:.*?\]", "", reply).strip())
-                        st.session_state.action = get_action(am.group(1).lower(), am.group(2).strip()) if (am and st.session_state.ctrl) else None
-                        st.write(clean)
-                        add_msg("assistant", clean)
-                        st.session_state.b64_audio = make_audio(clean, voice_id)
-                        if st.session_state.action:
-                            st.rerun()
-                    else:
-                        st.error(f"오류: {err}")
-                except Exception as e:
-                    st.error(f"오류: {e}")
-
-    play_audio(st.session_state.b64_audio)
+                        "대답
