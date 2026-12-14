@@ -6,95 +6,68 @@ import os, io, wave, tempfile, re, base64, urllib.parse
 from datetime import datetime
 from PIL import Image, ImageDraw
 
-def get_clean_logo():
-    for fname in ["logo.jpg", "logo.png", "logo.jpeg"]:
-        if os.path.exists(fname):
-            img = Image.open(fname).convert("RGB")
+def get_logo():
+    for f in ["logo.jpg", "logo.png", "logo.jpeg"]:
+        if os.path.exists(f):
+            img = Image.open(f).convert("RGB")
             w, h = img.size
-            draw = ImageDraw.Draw(img)
-            draw.rectangle([int(w * 0.8), int(h * 0.8), w, h], fill=(0, 0, 0))
+            ImageDraw.Draw(img).rectangle([int(w * 0.8), int(h * 0.8), w, h], fill=(0, 0, 0))
             return img
     return None
 
-jarvis_logo = get_clean_logo()
-st.set_page_config(page_title="자비스 통화", page_icon=jarvis_logo or "📞")
+logo = get_logo()
+st.set_page_config(page_title="자비스 통화", page_icon=logo or "📞")
 
 components.html(
-    "<script>"
-    "const d=window.parent.document.documentElement;"
+    "<script>const d=window.parent.document.documentElement;"
     "d.setAttribute('lang','ko');d.setAttribute('translate','no');"
-    "d.classList.add('notranslate');"
-    "</script>",
+    "d.classList.add('notranslate');</script>",
     height=0,
 )
 
-# 아이폰 스타일 가로형 알약(캡슐) 바 + 빨강/초록 원형 수화기 버튼 CSS
 st.markdown(
     """
     <style>
-    .iphone-pill-box {
-        max-width: 310px;
-        height: 82px;
-        margin: 10px auto 0 auto;
+    .iphone-pill {
+        max-width: 300px; height: 80px; margin: 10px auto 0 auto;
         background: rgba(38, 42, 52, 0.92);
         border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 999px;
-        padding: 8px 10px;
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
     }
-    .red-phone-btn div.stButton > button {
-        width: 64px !important;
-        height: 64px !important;
-        border-radius: 50% !important;
-        background: #ff3b30 !important;
-        color: #ffffff !important;
-        border: none !important;
-        padding: 0 !important;
-        margin: 0 auto !important;
-        display: flex !important;
-        align-items: center !important;
+    .red-btn div.stButton > button {
+        width: 62px !important; height: 62px !important;
+        border-radius: 50% !important; background: #ff3b30 !important;
+        color: #fff !important; border: none !important;
+        font-size: 25px !important; margin: 0 auto !important;
+        display: flex !important; align-items: center !important;
+        justify-content: center !important; transform: rotate(135deg);
+    }
+    .green-btn div.stButton > button {
+        width: 62px !important; height: 62px !important;
+        border-radius: 50% !important; background: #34c759 !important;
+        color: #fff !important; border: none !important;
+        font-size: 25px !important; margin: 0 auto !important;
+        display: flex !important; align-items: center !important;
         justify-content: center !important;
-        font-size: 26px !important;
-        box-shadow: 0 4px 14px rgba(255, 59, 48, 0.45) !important;
-        transform: rotate(135deg);
     }
-    .green-phone-btn div.stButton > button {
-        width: 64px !important;
-        height: 64px !important;
-        border-radius: 50% !important;
-        background: #34c759 !important;
-        color: #ffffff !important;
-        border: none !important;
-        padding: 0 !important;
-        margin: 0 auto !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        font-size: 26px !important;
-        box-shadow: 0 4px 14px rgba(52, 199, 89, 0.45) !important;
+    [data-testid='stAudioInput'] > div {
+        min-height: 76px !important; border-radius: 20px !important;
+        border: 2px solid #34c759 !important; padding: 8px 16px !important;
     }
-    [data-testid='stAudioInput']{padding:8px 0}
-    [data-testid='stAudioInput']>div{
-        min-height:76px!important;
-        border-radius:20px!important;
-        border:2px solid #34c759!important;
-        padding:8px 16px!important;
+    [data-testid='stAudioInput'] button {
+        width: 54px !important; height: 54px !important; transform: scale(1.15);
     }
-    [data-testid='stAudioInput'] button{width:54px!important;height:54px!important;transform:scale(1.15)}
-    [data-testid='stAudioInput'] button svg{width:30px!important;height:30px!important}
     .action-card {
-        background: #1b2234;
-        border-left: 4px solid #3498db;
-        padding: 12px 16px;
-        border-radius: 12px;
-        margin: 10px 0;
+        background: #1b2234; border-left: 4px solid #3498db;
+        padding: 12px 16px; border-radius: 12px; margin: 10px 0;
     }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-async def _save_tts(text, voice, path):
+async def _tts(text, voice, path):
     await edge_tts.Communicate(text, voice, rate="+3%", pitch="-8Hz").save(path)
 
 def make_audio(text, voice="ko-KR-HyunsuNeural"):
@@ -103,24 +76,23 @@ def make_audio(text, voice="ko-KR-HyunsuNeural"):
         if not clean:
             return None
         with tempfile.NamedTemporaryFile(delete=False, suffix=".mp3") as f:
-            path = f.name
-        asyncio.run(_save_tts(clean, voice, path))
-        data = open(path, "rb").read()
-        os.remove(path)
+            p = f.name
+        asyncio.run(_tts(clean, voice, p))
+        data = open(p, "rb").read()
+        os.remove(p)
         return base64.b64encode(data).decode("utf-8")
     except Exception:
         return None
 
 def play_audio(b64):
     if b64:
-        html = (
-            '<audio controls autoplay style="width:100%;height:38px;">'
-            f'<source src="data:audio/mp3;base64,{b64}" type="audio/mp3">'
-            '</audio>'
+        components.html(
+            f'<audio controls autoplay style="width:100%;height:38px;">'
+            f'<source src="data:audio/mp3;base64,{b64}" type="audio/mp3"></audio>',
+            height=50,
         )
-        components.html(html, height=50)
 
-def force_banmal(text):
+def to_banmal(text):
     pairs = [
         ("안녕하세요!", "안녕!"), ("안녕하세요", "안녕"),
         ("반갑습니다!", "반가워!"), ("반갑습니다", "반가워"),
@@ -137,241 +109,229 @@ def force_banmal(text):
         text = text.replace(a, b)
     return text
 
-def _stt_part(rec, buf):
+def _stt_one(rec, buf):
     try:
         with sr.AudioFile(buf) as src:
             return rec.recognize_google(rec.record(src), language="ko-KR")
     except Exception:
         return ""
 
-def recognize_korean(audio_file):
+def stt_ko(audio_file):
     rec = sr.Recognizer()
     rec.pause_threshold = 3.0
-    rec.dynamic_energy_threshold = True
     try:
         raw = audio_file.getvalue()
         with wave.open(io.BytesIO(raw), "rb") as wf:
-            ch = wf.getnchannels()
-            sw = wf.getsampwidth()
-            fr = wf.getframerate()
-            tot = wf.getnframes()
+            ch, sw, fr, tot = wf.getnchannels(), wf.getsampwidth(), wf.getframerate(), wf.getnframes()
             step = int(fr * 12)
-            parts = []
+            out_txt = []
             for pos in range(0, tot, step):
                 wf.setpos(pos)
                 buf = io.BytesIO()
-                with wave.open(buf, "wb") as out:
-                    out.setnchannels(ch)
-                    out.setsampwidth(sw)
-                    out.setframerate(fr)
-                    out.writeframes(wf.readframes(step))
+                with wave.open(buf, "wb") as o:
+                    o.setnchannels(ch); o.setsampwidth(sw); o.setframerate(fr)
+                    o.writeframes(wf.readframes(step))
                 buf.seek(0)
-                t = _stt_part(rec, buf)
+                t = _stt_one(rec, buf)
                 if t:
-                    parts.append(t)
-        return " ".join(parts).strip() or None
+                    out_txt.append(t)
+        return " ".join(out_txt).strip() or None
     except Exception:
         audio_file.seek(0)
-        return _stt_part(rec, audio_file) or None
+        return _stt_one(rec, audio_file) or None
 
-def build_phone_action(action_type, param=""):
+def get_action(kind, param=""):
     q = urllib.parse.quote(param)
-    yt_url = f"https://m.youtube.com/results?search_query={q}" if param else "https://m.youtube.com"
-    nv_url = f"https://m.search.naver.com/search.naver?query={q}" if param else "https://m.naver.com"
-    mp_url = f"https://m.map.naver.com/search2/search.naver?query={q}" if param else "https://m.map.naver.com"
-    mu_url = f"https://music.youtube.com/search?q={q}" if param else "https://music.youtube.com"
     num = re.sub(r"[^0-9+]", "", param)
-    actions = {
-        "youtube": ("유튜브 실행", yt_url),
-        "naver": ("네이버 검색", nv_url),
-        "map": ("네이버 지도", mp_url),
+    table = {
+        "youtube": ("유튜브 실행", f"https://m.youtube.com/results?search_query={q}" if param else "https://m.youtube.com"),
+        "naver": ("네이버 검색", f"https://m.search.naver.com/search.naver?query={q}" if param else "https://m.naver.com"),
+        "map": ("네이버 지도", f"https://m.map.naver.com/search2/search.naver?query={q}" if param else "https://m.map.naver.com"),
         "call": ("전화 걸기", f"tel:{num}"),
         "sms": ("문자 보내기", f"sms:{num}"),
-        "music": ("유튜브 뮤직", mu_url),
+        "music": ("유튜브 뮤직", f"https://music.youtube.com/search?q={q}" if param else "https://music.youtube.com"),
         "weather": ("오늘 날씨", "https://m.search.naver.com/search.naver?query=오늘+날씨"),
         "news": ("최신 뉴스", "https://news.naver.com"),
     }
-    return actions.get(action_type)
+    return table.get(kind)
+
+def add_msg(role, content):
+    st.session_state.messages.append({"role": role, "content": content})
 
 my_profile = st.secrets.get("MY_PROFILE", "").strip()
 voice_id = "ko-KR-HyunsuNeural"
-welcome_msg = (
-    "안녕하세요, 저는 성현님만의 "
-    "AI비서 자비스입니다. "
-    "궁금하신게 있으신가요?"
-)
+welcome_msg = "안녕하세요, 저는 성현님만의 AI비서 자비스입니다. 궁금하신게 있으신가요?"
 
 st.session_state.setdefault("started", False)
-st.session_state.setdefault("call_start_ts", None)
-st.session_state.setdefault("phone_control", True)
-st.session_state.setdefault("pending_action", None)
+st.session_state.setdefault("call_ts", None)
+st.session_state.setdefault("ctrl", True)
+st.session_state.setdefault("action", None)
 st.session_state.setdefault("messages", [{"role": "assistant", "content": welcome_msg}])
-st.session_state.setdefault("last_audio_id", None)
-st.session_state.setdefault("latest_b64_audio", None)
+st.session_state.setdefault("last_audio", None)
+st.session_state.setdefault("b64_audio", None)
 
-# ==========================================
-# [화면 1] 아이폰 전화 수신 화면
-# ==========================================
+# [화면 1] 아이폰 가로 알약 바(빨강·초록 수화기) 수신 화면
 if not st.session_state.started:
     st.markdown("<br>", unsafe_allow_html=True)
-    if jarvis_logo is not None:
+    if logo is not None:
         _, cm, _ = st.columns([1.3, 1, 1.3])
-        with cm:
-            st.image(jarvis_logo, use_container_width=True)
+        cm.image(logo, use_container_width=True)
 
     st.markdown(
-        '<div class="notranslate" translate="no" '
-        'style="text-align:center;padding:10px 0 24px 0;">'
+        '<div class="notranslate" translate="no" style="text-align:center;padding:10px 0 24px 0;">'
         '<h1 style="margin:0;font-size:34px;">자비스</h1>'
-        '<p style="font-size:15px;color:#8e8e93;margin-top:6px;">'
-        'JARVIS AI 통화</p></div>',
+        '<p style="font-size:15px;color:#8e8e93;margin-top:6px;">JARVIS AI 통화</p></div>',
         unsafe_allow_html=True,
     )
 
-    st.markdown('<div class="iphone-pill-box"></div>', unsafe_allow_html=True)
-    _, pill_wrap, _ = st.columns([0.2, 3, 0.2])
-    with pill_wrap:
-        c_red, _, c_green = st.columns([1, 1.3, 1])
-        with c_red:
-            st.markdown('<div class="red-phone-btn">', unsafe_allow_html=True)
-            if st.button("📞", key="btn_decline"):
+    st.markdown('<div class="iphone-pill"></div>', unsafe_allow_html=True)
+    _, pw, _ = st.columns([0.2, 3, 0.2])
+    with pw:
+        cr, _, cg = st.columns([1, 1.3, 1])
+        with cr:
+            st.markdown('<div class="red-btn">', unsafe_allow_html=True)
+            if st.button("📞", key="b_no"):
                 st.toast("통화를 거절했습니다.")
-            st.markdown('</div>', unsafe_allow_html=True)
-        with c_green:
-            st.markdown('<div class="green-phone-btn">', unsafe_allow_html=True)
-            if st.button("📞", key="btn_accept"):
+            st.markdown("</div>", unsafe_allow_html=True)
+        with cg:
+            st.markdown('<div class="green-btn">', unsafe_allow_html=True)
+            if st.button("📞", key="b_ok"):
                 st.session_state.started = True
-                st.session_state.call_start_ts = int(datetime.now().timestamp() * 1000)
-                st.session_state.latest_b64_audio = make_audio(welcome_msg, voice_id)
+                st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
+                st.session_state.b64_audio = make_audio(welcome_msg, voice_id)
                 st.rerun()
-            st.markdown('</div>', unsafe_allow_html=True)
+            st.markdown("</div>", unsafe_allow_html=True)
 
-# ==========================================
 # [화면 2] 실시간 타이머 + 빨간 수화기 끊기 통화 화면
-# ==========================================
 else:
-    if not st.session_state.call_start_ts:
-        st.session_state.call_start_ts = int(datetime.now().timestamp() * 1000)
-
-    start_ms = st.session_state.call_start_ts
+    if not st.session_state.call_ts:
+        st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
 
     components.html(
         f"""
-        <div style="
-            background: linear-gradient(145deg, #16181f, #222631);
-            border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 26px;
-            padding: 18px 16px;
-            text-align: center;
-            font-family: sans-serif;
-            box-shadow: 0 8px 24px rgba(0,0,0,0.35);
-        ">
-            <div style="font-size:24px;font-weight:700;color:#fff;margin-bottom:4px;">
-                자비스
-            </div>
-            <div id="live-timer" style="
-                font-size:28px;font-weight:600;color:#34c759;letter-spacing:1.5px;
-            ">00:00</div>
+        <div style="background:linear-gradient(145deg,#16181f,#222631);border:1px solid rgba(255,255,255,0.1);
+        border-radius:26px;padding:18px;text-align:center;font-family:sans-serif;">
+            <div style="font-size:24px;font-weight:700;color:#fff;margin-bottom:4px;">자비스</div>
+            <div id="tm" style="font-size:28px;font-weight:600;color:#34c759;letter-spacing:1.5px;">00:00</div>
         </div>
         <script>
-            const startTs = {start_ms};
-            function updateCallTimer() {{
-                const diff = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
-                const mins = String(Math.floor(diff / 60)).padStart(2, '0');
-                const secs = String(diff % 60).padStart(2, '0');
-                const el = document.getElementById('live-timer');
-                if (el) el.textContent = mins + ':' + secs;
+            const s = {st.session_state.call_ts};
+            function tick() {{
+                const d = Math.max(0, Math.floor((Date.now() - s) / 1000));
+                const m = String(Math.floor(d / 60)).padStart(2, '0');
+                const c = String(d % 60).padStart(2, '0');
+                const el = document.getElementById('tm');
+                if (el) el.textContent = m + ':' + c;
             }}
-            updateCallTimer();
-            setInterval(updateCallTimer, 1000);
+            tick(); setInterval(tick, 1000);
         </script>
         """,
         height=115,
     )
 
-    _, hang_col, _ = st.columns([1.3, 1, 1.3])
-    with hang_col:
-        st.markdown('<div class="red-phone-btn">', unsafe_allow_html=True)
-        if st.button("📞", key="btn_hangup"):
+    _, hc, _ = st.columns([1.3, 1, 1.3])
+    with hc:
+        st.markdown('<div class="red-btn">', unsafe_allow_html=True)
+        if st.button("📞", key="b_end"):
             st.session_state.started = False
-            st.session_state.call_start_ts = None
-            st.session_state.latest_b64_audio = None
+            st.session_state.call_ts = None
+            st.session_state.b64_audio = None
             st.rerun()
-        st.markdown('</div>', unsafe_allow_html=True)
+        st.markdown("</div>", unsafe_allow_html=True)
 
-    st.session_state.phone_control = st.toggle(
-        "📱 폰 제어권 허용 (앱·검색·전화 실행)",
-        value=st.session_state.phone_control,
-    )
+    st.session_state.ctrl = st.toggle("📱 폰 제어권 허용 (앱·검색·전화 실행)", value=st.session_state.ctrl)
 
     with st.sidebar:
-        st.header("자비스 통화 설정")
+        st.header("자비스 설정")
         st.caption("목소리: 중저음 남자 성우 (현수)")
-        ctrl_txt = "허용됨 (ON)" if st.session_state.phone_control else "차단됨 (OFF)"
-        st.caption("제어권 상태: " + ctrl_txt)
-        prof_txt = "연결 완료!" if my_profile else "비어 있음"
-        st.caption("내 프로필 기억: " + prof_txt)
-        st.divider()
-        txt_log = "\n\n".join(
-            f"[{'자비스' if m['role']=='assistant' else '성현님'}]\n{m['content']}"
-            for m in st.session_state.messages
-        )
-        st.download_button(
-            "통화 기록 저장 (.txt)",
-            data=txt_log.encode("utf-8"),
-            file_name=f"jarvis_call_{datetime.now().strftime('%Y%m%d_%H%M')}.txt",
-            mime="text/plain",
-            use_container_width=True,
-        )
+        st.caption("제어권: " + ("ON" if st.session_state.ctrl else "OFF"))
+        st.caption("내 프로필: " + ("연결됨" if my_profile else "없음"))
         if st.button("대화 내용 비우기", use_container_width=True):
             st.session_state.messages = [{"role": "assistant", "content": welcome_msg}]
-            st.session_state.pending_action = None
-            st.session_state.latest_b64_audio = None
+            st.session_state.action = None
+            st.session_state.b64_audio = None
             st.rerun()
 
-    if st.session_state.pending_action and st.session_state.phone_control:
-        act_title, act_url = st.session_state.pending_action
-        st.markdown(
-            f'<div class="action-card">📲 <b>폰 제어 실행 준비:</b> {act_title}</div>',
-            unsafe_allow_html=True,
-        )
-        st.link_button(
-            f"🚀 지금 바로 [{act_title}] 실행하기",
-            act_url,
-            use_container_width=True,
-        )
-        components.html(f"<script>window.open('{act_url}', '_blank');</script>", height=0)
+    if st.session_state.action and st.session_state.ctrl:
+        t_act, u_act = st.session_state.action
+        st.markdown(f'<div class="action-card">📲 <b>폰 제어 준비:</b> {t_act}</div>', unsafe_allow_html=True)
+        st.link_button(f"🚀 [{t_act}] 바로 실행하기", u_act, use_container_width=True)
+        components.html(f"<script>window.open('{u_act}', '_blank');</script>", height=0)
 
-    client = OpenAI(
-        base_url="https://api.groq.com/openai/v1",
-        api_key=st.secrets["GROQ_API_KEY"],
-    )
+    client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=st.secrets["GROQ_API_KEY"])
 
     for m in st.session_state.messages:
-        av = (jarvis_logo or "🤖") if m["role"] == "assistant" else "🧑"
+        av = (logo or "🤖") if m["role"] == "assistant" else "🧑"
         with st.chat_message(m["role"], avatar=av):
             st.write(m["content"])
 
     audio_val = st.audio_input("🎙️ 마이크 버튼을 누르고 통화하듯 말해봐!")
 
-    with st.form("txt_form", clear_on_submit=True):
+    with st.form("f_txt", clear_on_submit=True):
         c1, c2 = st.columns([4, 1])
-        typed = c1.text_input(
-            "메시지",
-            placeholder="자비스에게 말하거나 명령 내리기",
-            label_visibility="collapsed",
-        )
+        typed = c1.text_input("입력", placeholder="말하거나 명령 내리기", label_visibility="collapsed")
         sent = c2.form_submit_button("전송", use_container_width=True)
 
     user_text = None
     if sent and typed.strip():
         user_text = typed.strip()
-    elif audio_val is not None and audio_val.file_id != st.session_state.last_audio_id:
-        st.session_state.last_audio_id = audio_val.file_id
+    elif audio_val is not None and audio_val.file_id != st.session_state.last_audio:
+        st.session_state.last_audio = audio_val.file_id
         with st.spinner("음성 듣는 중..."):
-            user_text = recognize_korean(audio_val)
+            user_text = stt_ko(audio_val)
         if not user_text:
             st.warning("목소리가 잘 안 들렸어! 다시 말해줘!")
 
     if user_text:
-        st.session_state.messages.append({"role":
+        add_msg("user", user_text)
+        with st.chat_message("user", avatar="🧑"):
+            st.write(user_text)
+
+        with st.chat_message("assistant", avatar=logo or "🤖"):
+            with st.spinner("생각하는 중..."):
+                try:
+                    live = [m.id for m in client.models.list().data]
+                    skip = ["whisper", "guard", "tts", "orpheus", "playai", "canopylabs", "embed", "scout", "8b", "instant", "gemma", "distil", "compound"]
+                    pref = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen/qwen3-32b"]
+                    models = [m for m in pref if m in live] + [m for m in live if m not in pref and not any(k in m.lower() for k in skip)]
+
+                    c_rule = (
+                        "제어권 ON: 유튜브, 네이버, 지도, 전화, 문자, 음악, 날씨, 뉴스 요청 시 "
+                        "대답 끝에 [ACTION:종류|검색어] 붙여줘(종류: youtube,naver,map,call,sms,music,weather,news)."
+                        if st.session_state.ctrl
+                        else "제어권 OFF: 폰 조작 요청 시 위에서 제어권 허용 버튼을 켜달라고 말해."
+                    )
+                    sys_p = (
+                        "너는 성현님과 통화 중인 단짝 AI 비서 자비스야. "
+                        "자연스러운 한국어 반말로 대답하고 외계어는 쓰지 마. "
+                        "모르는 걸 물어봐도 탐정처럼 재미있게 추측해서 대답해. "
+                        "누가 만들었냐고 물으면 성현님이 직접 만들었다고 대답해. "
+                        f"{c_rule}\n[성현님 정보]\n{my_profile}"
+                    )
+
+                    msgs = [{"role": "system", "content": sys_p}] + st.session_state.messages[-8:]
+                    reply, err = None, None
+                    for mn in models[:3]:
+                        try:
+                            res = client.chat.completions.create(model=mn, messages=msgs, temperature=0.65, max_tokens=1024)
+                            if res.choices[0].message.content:
+                                reply = res.choices[0].message.content
+                                break
+                        except Exception as e:
+                            err = e
+
+                    if reply:
+                        am = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
+                        clean = to_banmal(re.sub(r"\[ACTION:.*?\]", "", reply).strip())
+                        st.session_state.action = get_action(am.group(1).lower(), am.group(2).strip()) if (am and st.session_state.ctrl) else None
+                        st.write(clean)
+                        add_msg("assistant", clean)
+                        st.session_state.b64_audio = make_audio(clean, voice_id)
+                        if st.session_state.action:
+                            st.rerun()
+                    else:
+                        st.error(f"오류: {err}")
+                except Exception as e:
+                    st.error(f"오류: {e}")
+
+    play_audio(st.session_state.b64_audio)
