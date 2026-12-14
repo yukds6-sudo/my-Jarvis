@@ -28,61 +28,82 @@ components.html(
     height=0,
 )
 
-# 진짜 전화 통화 스타일 원형(동그라미) 버튼 & 통화 화면 CSS
+# 아이폰 스타일 가로로 긴 알약(캡슐) 바 + 빨강/초록 원형 수화기 버튼 CSS
 st.markdown(
     """
     <style>
-    /* 초록색 동그란 통화 연결 버튼 (primary) */
-    div.stButton > button[kind="primary"] {
-        width: 84px !important;
-        height: 84px !important;
+    /* 아이폰 가로형 알약(캡슐) 컨테이너 */
+    .iphone-pill-box {
+        max-width: 310px;
+        height: 82px;
+        margin: 10px auto 0 auto;
+        background: rgba(38, 42, 52, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 999px;
+        padding: 8px 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    /* 알약 내부 컬럼 정렬 보정 */
+    div[data-testid="stHorizontalBlock"].pill-row {
+        max-width: 300px !important;
+        margin: -74px auto 12px auto !important;
+        padding: 0 12px !important;
+        align-items: center !important;
+    }
+    /* 빨간색 동그란 거절/끊기 수화기 버튼 */
+    .red-phone-btn div.stButton > button {
+        width: 64px !important;
+        height: 64px !important;
         border-radius: 50% !important;
-        background: radial-gradient(circle at 30% 30%, #2ecc71, #1e8449) !important;
-        color: white !important;
+        background: #ff3b30 !important;
+        color: #ffffff !important;
         border: none !important;
-        font-size: 34px !important;
         padding: 0 !important;
         margin: 0 auto !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
-        box-shadow: 0 0 25px rgba(46, 204, 113, 0.55) !important;
+        font-size: 26px !important;
+        box-shadow: 0 4px 14px rgba(255, 59, 48, 0.45) !important;
+        transform: rotate(135deg);
         transition: transform 0.15s ease !important;
     }
-    div.stButton > button[kind="primary"]:hover {
-        transform: scale(1.08) !important;
+    .red-phone-btn div.stButton > button:hover {
+        transform: rotate(135deg) scale(1.07) !important;
     }
-
-    /* 빨간색 동그란 통화 끊기 버튼 (secondary 중 첫 번째 메인 버튼) */
-    .end-call-wrap div.stButton > button {
-        width: 72px !important;
-        height: 72px !important;
+    /* 초록색 동그란 통화 수락 수화기 버튼 */
+    .green-phone-btn div.stButton > button {
+        width: 64px !important;
+        height: 64px !important;
         border-radius: 50% !important;
-        background: radial-gradient(circle at 30% 30%, #ff4b4b, #c0392b) !important;
-        color: white !important;
+        background: #34c759 !important;
+        color: #ffffff !important;
         border: none !important;
-        font-size: 28px !important;
         padding: 0 !important;
         margin: 0 auto !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
-        box-shadow: 0 0 20px rgba(255, 75, 75, 0.5) !important;
+        font-size: 26px !important;
+        box-shadow: 0 4px 14px rgba(52, 199, 89, 0.45) !important;
+        transition: transform 0.15s ease !important;
     }
-    .end-call-wrap div.stButton > button:hover {
-        transform: scale(1.08) !important;
+    .green-phone-btn div.stButton > button:hover {
+        transform: scale(1.07) !important;
     }
-
+    /* 마이크 입력창 스타일 */
     [data-testid='stAudioInput']{padding:8px 0}
     [data-testid='stAudioInput']>div{
         min-height:76px!important;
         border-radius:20px!important;
-        border:2px solid #2ecc71!important;
+        border:2px solid #34c759!important;
         padding:8px 16px!important;
     }
     [data-testid='stAudioInput'] button{width:54px!important;height:54px!important;transform:scale(1.15)}
     [data-testid='stAudioInput'] button svg{width:30px!important;height:30px!important}
-
     .action-card {
         background: #1b2234;
         border-left: 4px solid #3498db;
@@ -193,7 +214,7 @@ st.session_state.setdefault("last_audio_id", None)
 st.session_state.setdefault("latest_b64_audio", None)
 
 # ==========================================
-# [화면 1] 진짜 전화 수신 화면 (동그란 초록 통화 버튼)
+# [화면 1] 아이폰 전화 수신 화면 (가로 알약 바 안의 빨강·초록 수화기)
 # ==========================================
 if not st.session_state.started:
     st.markdown("<br>", unsafe_allow_html=True)
@@ -203,29 +224,34 @@ if not st.session_state.started:
             st.image(jarvis_logo, use_container_width=True)
 
     st.markdown(
-        '<div class="notranslate" translate="no" style="text-align:center;padding:12px 0 30px 0;">'
-        '<p style="color:#2ecc71;font-size:15px;font-weight:bold;letter-spacing:1px;margin-bottom:6px;">INCOMING AI CALL</p>'
-        '<h1 style="margin:0;font-size:34px;">자비스 (JARVIS)</h1>'
-        '<p style="font-size:15px;color:#999;margin-top:8px;">성현님 전용 AI 비서 · 음성 통화 요청</p>'
+        '<div class="notranslate" translate="no" style="text-align:center;padding:10px 0 28px 0;">'
+        '<h1 style="margin:0;font-size:34px;letter-spacing:-0.5px;">자비스</h1>'
+        '<p style="font-size:15px;color:#8e8e93;margin-top:6px;">JARVIS AI 통화</p>'
         '</div>',
         unsafe_allow_html=True,
     )
 
-    _, bm, _ = st.columns([1, 1, 1])
-    with bm:
-        if st.button("📞", type="primary", key="btn_connect_call"):
-            st.session_state.started = True
-            st.session_state.call_start_ts = int(datetime.now().timestamp() * 1000)
-            st.session_state.latest_b64_audio = make_audio(welcome_msg, voice_id)
-            st.rerun()
-
-    st.markdown(
-        '<p style="text-align:center;color:#2ecc71;font-size:14px;font-weight:bold;margin-top:8px;">연결하기</p>',
-        unsafe_allow_html=True,
-    )
+    # 가로가 길고 세로가 짧은 원(알약) 배경 바 + 왼쪽 빨강 수화기 / 오른쪽 초록 수화기
+    st.markdown('<div class="iphone-pill-box"></div>', unsafe_allow_html=True)
+    _, pill_wrap, _ = st.columns([0.2, 3, 0.2])
+    with pill_wrap:
+        c_red, c_gap, c_green = st.columns([1, 1.3, 1])
+        with c_red:
+            st.markdown('<div class="red-phone-btn">', unsafe_allow_html=True)
+            if st.button("📞", key="btn_decline"):
+                st.toast("통화를 거절했습니다.")
+            st.markdown('</div>', unsafe_allow_html=True)
+        with c_green:
+            st.markdown('<div class="green-phone-btn">', unsafe_allow_html=True)
+            if st.button("📞", key="btn_accept"):
+                st.session_state.started = True
+                st.session_state.call_start_ts = int(datetime.now().timestamp() * 1000)
+                st.session_state.latest_b64_audio = make_audio(welcome_msg, voice_id)
+                st.rerun()
+            st.markdown('</div>', unsafe_allow_html=True)
 
 # ==========================================
-# [화면 2] 실시간 타이머 + 동그란 빨간 끊기 버튼 통화 화면
+# [화면 2] 실시간 타이머 + 빨간 수화기 끊기 통화 화면
 # ==========================================
 else:
     if not st.session_state.call_start_ts:
@@ -233,35 +259,24 @@ else:
 
     start_ms = st.session_state.call_start_ts
 
-    # 1초마다 실시간으로 숫자가 올라가는 브라우저 내장 통화 타이머 위젯
+    # 1초마다 실시간으로 흐르는 통화 시간 타이머
     components.html(
         f"""
         <div style="
-            background: linear-gradient(145deg, #12151e, #1e2433);
-            border: 1px solid #2e374d;
-            border-radius: 24px;
+            background: linear-gradient(145deg, #16181f, #222631);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 26px;
             padding: 18px 16px;
             text-align: center;
             font-family: -apple-system, BlinkMacSystemFont, sans-serif;
             box-shadow: 0 8px 24px rgba(0,0,0,0.35);
         ">
-            <div style="
-                display: inline-block;
-                background: rgba(46, 204, 113, 0.18);
-                color: #2ecc71;
-                padding: 4px 14px;
-                border-radius: 20px;
-                font-size: 13px;
-                font-weight: bold;
-                margin-bottom: 6px;
-            ">● 통화 중</div>
-            <div style="font-size: 24px; font-weight: 800; color: #ffffff; margin: 2px 0;">JARVIS AI</div>
+            <div style="font-size: 24px; font-weight: 700; color: #ffffff; margin-bottom: 4px;">자비스</div>
             <div id="live-timer" style="
-                font-size: 30px;
-                font-weight: 700;
-                color: #2ecc71;
-                letter-spacing: 2px;
-                margin-top: 4px;
+                font-size: 28px;
+                font-weight: 600;
+                color: #34c759;
+                letter-spacing: 1.5px;
                 font-variant-numeric: tabular-nums;
             ">00:00</div>
         </div>
@@ -278,22 +293,19 @@ else:
             setInterval(updateCallTimer, 1000);
         </script>
         """,
-        height=155,
+        height=115,
     )
 
-    # 동그란 빨간 끊기 버튼 & 제어권 토글 스위치 배치
-    c_left, c_mid, c_right = st.columns([1.2, 1, 1.2])
-    with c_mid:
-        st.markdown('<div class="end-call-wrap">', unsafe_allow_html=True)
-        if st.button("📵", key="btn_hangup_call"):
+    # 통화 중 빨간색 동그란 수화기(끊기) 버튼 + 제어권 스위치
+    _, hang_col, _ = st.columns([1.3, 1, 1.3])
+    with hang_col:
+        st.markdown('<div class="red-phone-btn">', unsafe_allow_html=True)
+        if st.button("📞", key="btn_hangup"):
             st.session_state.started = False
             st.session_state.call_start_ts = None
             st.session_state.latest_b64_audio = None
             st.rerun()
-        st.markdown(
-            '<p style="text-align:center;color:#ff4b4b;font-size:13px;font-weight:bold;margin-top:4px;">통화 끊기</p></div>',
-            unsafe_allow_html=True,
-        )
+        st.markdown('</div>', unsafe_allow_html=True)
 
     st.session_state.phone_control = st.toggle(
         "📱 폰 제어권 허용 (켜면 자비스가 앱·검색·전화 실행)",
@@ -378,48 +390,4 @@ else:
 
                     sys_prompt = (
                         "너는 지금 성현님과 실시간 전화 통화 중인 단짝 AI 비서 '자비스'야. "
-                        "규칙1(전화 통화 말투): 실제 친구랑 전화 통화하듯이 자연스럽고 생생한 한국어 구어체 반말로 대답해. 외계어나 이상한 단어는 절대 금지. "
-                        "규칙2(추측과 상상): 모르는 걸 물어봐도 절대 모른다거나 할 수 없다고 하지 말고 탐정처럼 재미있게 추측해서 대답해. "
-                        "규칙3(창조주 기억): 누가 만들었냐고 물으면 성현님이 직접 만들었다고 대답해. "
-                        f"규칙4(폰 제어권): {control_rule}\n"
-                        f"[성현님 정보]\n{my_profile}"
-                    )
-
-                    api_msgs = [{"role": "system", "content": sys_prompt}] + st.session_state.messages[-8:]
-
-                    reply, err = None, None
-                    for m_name in models[:4]:
-                        try:
-                            res = client.chat.completions.create(model=m_name, messages=api_msgs, temperature=0.65, max_tokens=1024)
-                            raw = res.choices[0].message.content
-                            if raw:
-                                reply = raw
-                                break
-                        except Exception as e:
-                            err = e
-
-                    if reply:
-                        action_match = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
-                        clean_reply = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
-                        clean_reply = force_banmal(clean_reply)
-
-                        if action_match and st.session_state.phone_control:
-                            act_type = action_match.group(1).lower().strip()
-                            act_param = action_match.group(2).strip()
-                            built = build_phone_action(act_type, act_param)
-                            if built:
-                                st.session_state.pending_action = built
-                        else:
-                            st.session_state.pending_action = None
-
-                        st.write(clean_reply)
-                        st.session_state.messages.append({"role": "assistant", "content": clean_reply})
-                        st.session_state.latest_b64_audio = make_audio(clean_reply, voice_id)
-                        if st.session_state.pending_action:
-                            st.rerun()
-                    else:
-                        st.error(f"오류가 났어! ({err})")
-                except Exception as e:
-                    st.error(f"오류가 났어! ({e})")
-
-    play_audio(st.session_state.latest_b64_audio)
+                        "규칙1(전화 통화 말투): 실제 친구랑 전화 통화하듯이
