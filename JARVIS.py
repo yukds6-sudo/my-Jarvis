@@ -27,16 +27,84 @@ components.html(
     height=0,
 )
 
+# 검은색 알약 바 안에 왼쪽(초록)·오른쪽(빨강) 실제 클릭 버튼 배치 CSS
 st.markdown(
-    "<style>"
-    "[data-testid='stAudioInput']>div{min-height:76px!important;"
-    "border-radius:20px!important;border:2px solid #34c759!important;"
-    "padding:8px 16px!important}"
-    "[data-testid='stAudioInput'] button{width:54px!important;"
-    "height:54px!important;transform:scale(1.15)}"
-    ".action-card{background:#1b2234;border-left:4px solid #3498db;"
-    "padding:12px 16px;border-radius:12px;margin:10px 0}"
-    "</style>",
+    """
+    <style>
+    div[data-testid="stHorizontalBlock"]:has(.pill-marker) {
+        max-width: 290px !important;
+        height: 84px !important;
+        margin: 0 auto !important;
+        background: #0b0c10 !important;
+        border: 2px solid #2c2f3a !important;
+        border-radius: 999px !important;
+        padding: 0 14px !important;
+        align-items: center !important;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55) !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(.end-marker) {
+        max-width: 160px !important;
+        height: 76px !important;
+        margin: 8px auto 14px auto !important;
+        background: #0b0c10 !important;
+        border: 2px solid #2c2f3a !important;
+        border-radius: 999px !important;
+        padding: 0 14px !important;
+        align-items: center !important;
+        justify-content: center !important;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45) !important;
+    }
+    div[data-testid="stColumn"]:has(.green-btn) div.stButton > button {
+        width: 60px !important;
+        height: 60px !important;
+        border-radius: 50% !important;
+        background: #34c759 !important;
+        color: #ffffff !important;
+        border: none !important;
+        font-size: 24px !important;
+        padding: 0 !important;
+        margin: 0 auto !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        box-shadow: 0 4px 14px rgba(52, 199, 89, 0.5) !important;
+    }
+    div[data-testid="stColumn"]:has(.red-btn) div.stButton > button {
+        width: 60px !important;
+        height: 60px !important;
+        border-radius: 50% !important;
+        background: #ff3b30 !important;
+        color: #ffffff !important;
+        border: none !important;
+        font-size: 24px !important;
+        padding: 0 !important;
+        margin: 0 auto !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        box-shadow: 0 4px 14px rgba(255, 59, 48, 0.5) !important;
+        transform: rotate(135deg);
+    }
+    [data-testid='stAudioInput']>div {
+        min-height: 76px !important;
+        border-radius: 20px !important;
+        border: 2px solid #34c759 !important;
+        padding: 8px 16px !important;
+    }
+    [data-testid='stAudioInput'] button {
+        width: 54px !important;
+        height: 54px !important;
+        transform: scale(1.15);
+    }
+    .action-card {
+        background: #1b2234;
+        border-left: 4px solid #3498db;
+        padding: 12px 16px;
+        border-radius: 12px;
+        margin: 10px 0;
+    }
+    </style>
+    """,
     unsafe_allow_html=True,
 )
 
@@ -160,61 +228,44 @@ st.session_state.setdefault("messages", [{"role": "assistant", "content": welcom
 st.session_state.setdefault("last_audio", None)
 st.session_state.setdefault("b64_audio", None)
 
-qp = st.query_params
-if qp.get("call") == "accept" and not st.session_state.started:
-    st.session_state.started = True
-    st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
-    st.session_state.b64_audio = make_audio(welcome_msg, voice_id)
-    st.query_params.clear()
-    st.rerun()
-elif qp.get("call") == "end":
-    st.session_state.started = False
-    st.session_state.call_ts = None
-    st.session_state.b64_audio = None
-    st.query_params.clear()
-    st.rerun()
-elif qp.get("call") == "decline":
-    st.query_params.clear()
-    st.toast("통화를 거절했습니다.")
-
-PHONE_SVG = (
-    '<svg viewBox="0 0 24 24" width="28" height="28" fill="#ffffff">'
-    '<path d="M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24'
-    'c1.12.37 2.33.57 3.58.57a1 1 0 011 1V20a1 1 0 01-1 1C10.07 21 3 13.93 3 5'
-    'a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.25 1.01l-2.2 2.2z"/>'
-    "</svg>"
-)
-
-# [화면 1] 검정색 알약 칸 안에 빨강·초록 원형 수화기 버튼이 들어간 수신 화면
+# ==========================================
+# [화면 1] 검정색 알약 바 안 왼쪽(초록) · 오른쪽(빨강) 실제 클릭 버튼
+# ==========================================
 if not st.session_state.started:
     st.markdown("<br>", unsafe_allow_html=True)
     if logo is not None:
         _, cm, _ = st.columns([1.3, 1, 1.3])
         cm.image(logo, use_container_width=True)
 
-    components.html(
-        f"""
-        <div style="text-align:center;font-family:sans-serif;color:#fff;padding-top:6px;">
-            <div style="font-size:34px;font-weight:800;">자비스</div>
-            <div style="font-size:15px;color:#8e8e93;margin:6px 0 28px 0;">JARVIS AI 통화</div>
-            <div style="width:280px;height:84px;margin:0 auto;background:#0b0c10;
-            border:2px solid #2c2f3a;border-radius:999px;padding:0 12px;display:flex;
-            align-items:center;justify-content:space-between;box-shadow:0 12px 28px rgba(0,0,0,0.55);">
-                <button onclick="window.parent.location.search='?call=decline'"
-                style="width:62px;height:62px;border-radius:50%;background:#ff3b30;border:none;
-                cursor:pointer;display:flex;align-items:center;justify-content:center;
-                transform:rotate(135deg);">{PHONE_SVG}</button>
-                <div style="color:#666;font-size:16px;letter-spacing:4px;">•••</div>
-                <button onclick="window.parent.location.search='?call=accept'"
-                style="width:62px;height:62px;border-radius:50%;background:#34c759;border:none;
-                cursor:pointer;display:flex;align-items:center;justify-content:center;">{PHONE_SVG}</button>
-            </div>
-        </div>
-        """,
-        height=215,
+    st.markdown(
+        '<div style="text-align:center;padding:6px 0 24px 0;">'
+        '<div style="font-size:34px;font-weight:800;">자비스</div>'
+        '<div style="font-size:15px;color:#8e8e93;margin-top:6px;">JARVIS AI 통화</div>'
+        '</div>',
+        unsafe_allow_html=True,
     )
 
+    c_left, c_mid, c_right = st.columns([1, 1, 1])
+    with c_left:
+        st.markdown('<span class="pill-marker green-btn"></span>', unsafe_allow_html=True)
+        if st.button("📞", key="btn_accept"):
+            st.session_state.started = True
+            st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
+            st.session_state.b64_audio = make_audio(welcome_msg, voice_id)
+            st.rerun()
+    with c_mid:
+        st.markdown(
+            '<div style="text-align:center;color:#666;font-size:16px;letter-spacing:4px;">•••</div>',
+            unsafe_allow_html=True,
+        )
+    with c_right:
+        st.markdown('<span class="red-btn"></span>', unsafe_allow_html=True)
+        if st.button("📞", key="btn_decline"):
+            st.toast("통화를 거절했습니다.")
+
+# ==========================================
 # [화면 2] 실시간 타이머 + 검정색 알약 안 빨간 수화기 끊기 화면
+# ==========================================
 else:
     if not st.session_state.call_ts:
         st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
@@ -226,13 +277,6 @@ else:
             padding:18px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,0.45);">
                 <div style="font-size:24px;font-weight:700;color:#fff;margin-bottom:4px;">자비스</div>
                 <div id="tm" style="font-size:28px;font-weight:600;color:#34c759;letter-spacing:1.5px;">00:00</div>
-            </div>
-            <div style="width:180px;height:76px;margin:12px auto 0 auto;background:#0b0c10;
-            border:2px solid #2c2f3a;border-radius:999px;display:flex;align-items:center;justify-content:center;">
-                <button onclick="window.parent.location.search='?call=end'"
-                style="width:58px;height:58px;border-radius:50%;background:#ff3b30;border:none;
-                cursor:pointer;display:flex;align-items:center;justify-content:center;
-                transform:rotate(135deg);">{PHONE_SVG}</button>
             </div>
         </div>
         <script>
@@ -247,8 +291,17 @@ else:
             tick(); setInterval(tick, 1000);
         </script>
         """,
-        height=205,
+        height=115,
     )
+
+    _, end_col, _ = st.columns([0.1, 1, 0.1])
+    with end_col:
+        st.markdown('<span class="end-marker red-btn"></span>', unsafe_allow_html=True)
+        if st.button("📞", key="btn_hangup"):
+            st.session_state.started = False
+            st.session_state.call_ts = None
+            st.session_state.b64_audio = None
+            st.rerun()
 
     st.session_state.ctrl = st.toggle(
         "📱 폰 제어권 허용 (앱·검색·전화 실행)",
