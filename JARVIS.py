@@ -2,7 +2,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from openai import OpenAI
 import edge_tts, asyncio, speech_recognition as sr
-import os, io, wave, tempfile, re, base64, json, urllib.parse
+import os, io, wave, tempfile, re, base64, urllib.parse
 from datetime import datetime
 from PIL import Image, ImageDraw
 
@@ -28,43 +28,51 @@ components.html(
     height=0,
 )
 
-# 피클(Pickle) 스타일 전화 통화 화면 & 제어 버튼 CSS
+# 진짜 전화 통화 스타일 원형(동그라미) 버튼 & 통화 화면 CSS
 st.markdown(
     """
     <style>
-    .call-header {
-        background: linear-gradient(145deg, #12151e, #1e2433);
-        border: 1px solid #2e374d;
-        border-radius: 24px;
-        padding: 20px;
-        text-align: center;
-        margin-bottom: 15px;
-        box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    /* 초록색 동그란 통화 연결 버튼 (primary) */
+    div.stButton > button[kind="primary"] {
+        width: 84px !important;
+        height: 84px !important;
+        border-radius: 50% !important;
+        background: radial-gradient(circle at 30% 30%, #2ecc71, #1e8449) !important;
+        color: white !important;
+        border: none !important;
+        font-size: 34px !important;
+        padding: 0 !important;
+        margin: 0 auto !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        box-shadow: 0 0 25px rgba(46, 204, 113, 0.55) !important;
+        transition: transform 0.15s ease !important;
     }
-    .call-badge {
-        display: inline-block;
-        background: rgba(46, 204, 113, 0.18);
-        color: #2ecc71;
-        padding: 4px 14px;
-        border-radius: 20px;
-        font-size: 13px;
-        font-weight: bold;
-        margin-bottom: 8px;
+    div.stButton > button[kind="primary"]:hover {
+        transform: scale(1.08) !important;
     }
-    .pulse-ring {
-        display: inline-block;
-        width: 10px;
-        height: 10px;
-        background: #2ecc71;
-        border-radius: 50%;
-        margin-right: 6px;
-        animation: pulse 1.4s infinite;
+
+    /* 빨간색 동그란 통화 끊기 버튼 (secondary 중 첫 번째 메인 버튼) */
+    .end-call-wrap div.stButton > button {
+        width: 72px !important;
+        height: 72px !important;
+        border-radius: 50% !important;
+        background: radial-gradient(circle at 30% 30%, #ff4b4b, #c0392b) !important;
+        color: white !important;
+        border: none !important;
+        font-size: 28px !important;
+        padding: 0 !important;
+        margin: 0 auto !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        box-shadow: 0 0 20px rgba(255, 75, 75, 0.5) !important;
     }
-    @keyframes pulse {
-        0% { transform: scale(0.95); opacity: 1; }
-        70% { transform: scale(1.6); opacity: 0; }
-        100% { transform: scale(0.95); opacity: 0; }
+    .end-call-wrap div.stButton > button:hover {
+        transform: scale(1.08) !important;
     }
+
     [data-testid='stAudioInput']{padding:8px 0}
     [data-testid='stAudioInput']>div{
         min-height:76px!important;
@@ -74,11 +82,7 @@ st.markdown(
     }
     [data-testid='stAudioInput'] button{width:54px!important;height:54px!important;transform:scale(1.15)}
     [data-testid='stAudioInput'] button svg{width:30px!important;height:30px!important}
-    div.stButton>button[kind='primary']{
-        background:linear-gradient(90deg,#2ecc71,#27ae60)!important;
-        color:#fff!important;border:none!important;border-radius:30px!important;
-        padding:14px 20px!important;font-size:20px!important;font-weight:bold!important;
-    }
+
     .action-card {
         background: #1b2234;
         border-left: 4px solid #3498db;
@@ -162,7 +166,6 @@ def recognize_korean(audio_file):
         audio_file.seek(0)
         return _stt_part(rec, audio_file) or None
 
-# 스마트폰 원격 제어 명령어 해석기 (딥링크 및 실행 액션 생성)
 def build_phone_action(action_type, param=""):
     q = urllib.parse.quote(param)
     actions = {
@@ -182,7 +185,7 @@ voice_id = "ko-KR-HyunsuNeural"
 welcome_msg = "안녕하세요, 저는 성현님만의 AI비서 자비스입니다. 궁금하신게 있으신가요?"
 
 st.session_state.setdefault("started", False)
-st.session_state.setdefault("call_start_time", None)
+st.session_state.setdefault("call_start_ts", None)
 st.session_state.setdefault("phone_control", True)
 st.session_state.setdefault("pending_action", None)
 st.session_state.setdefault("messages", [{"role": "assistant", "content": welcome_msg}])
@@ -190,68 +193,112 @@ st.session_state.setdefault("last_audio_id", None)
 st.session_state.setdefault("latest_b64_audio", None)
 
 # ==========================================
-# [화면 1] 전화 수신 대기 화면 (피클 스타일)
+# [화면 1] 진짜 전화 수신 화면 (동그란 초록 통화 버튼)
 # ==========================================
 if not st.session_state.started:
     st.markdown("<br>", unsafe_allow_html=True)
     if jarvis_logo is not None:
-        _, cm, _ = st.columns([1.2, 1, 1.2])
+        _, cm, _ = st.columns([1.3, 1, 1.3])
         with cm:
             st.image(jarvis_logo, use_container_width=True)
+
     st.markdown(
-        '<div class="notranslate" translate="no" style="text-align:center;padding:10px 0 25px 0;">'
-        '<p style="color:#2ecc71;font-weight:bold;margin-bottom:4px;">📞 실시간 AI 음성 통화 대기 중</p>'
-        '<h1 style="margin-top:0;">자비스 (JARVIS)</h1>'
-        '<p style="font-size:16px;color:#999;">통화를 연결하면 성현님의 폰 제어와 실시간 대화가 시작됩니다</p>'
+        '<div class="notranslate" translate="no" style="text-align:center;padding:12px 0 30px 0;">'
+        '<p style="color:#2ecc71;font-size:15px;font-weight:bold;letter-spacing:1px;margin-bottom:6px;">INCOMING AI CALL</p>'
+        '<h1 style="margin:0;font-size:34px;">자비스 (JARVIS)</h1>'
+        '<p style="font-size:15px;color:#999;margin-top:8px;">성현님 전용 AI 비서 · 음성 통화 요청</p>'
         '</div>',
         unsafe_allow_html=True,
     )
-    _, bm, _ = st.columns([0.5, 2.5, 0.5])
+
+    _, bm, _ = st.columns([1, 1, 1])
     with bm:
-        if st.button("📞 통화 연결하기", type="primary", use_container_width=True):
+        if st.button("📞", type="primary", key="btn_connect_call"):
             st.session_state.started = True
-            st.session_state.call_start_time = datetime.now()
+            st.session_state.call_start_ts = int(datetime.now().timestamp() * 1000)
             st.session_state.latest_b64_audio = make_audio(welcome_msg, voice_id)
             st.rerun()
 
-# ==========================================
-# [화면 2] 피클 스타일 실시간 통화 & 폰 제어 화면
-# ==========================================
-else:
-    # 상단 통화 상태 카드
-    elapsed = "00:00"
-    if st.session_state.call_start_time:
-        sec = int((datetime.now() - st.session_state.call_start_time).total_seconds())
-        elapsed = f"{sec // 60:02d}:{sec % 60:02d}"
-
     st.markdown(
-        f"""
-        <div class="call-header">
-            <div class="call-badge"><span class="pulse-ring"></span>자비스와 통화 연결됨 ({elapsed})</div>
-            <h2 style="margin:4px 0;color:#ffffff;">JARVIS AI</h2>
-            <p style="margin:0;font-size:13px;color:#a0aec0;">성현님 전용 비서 · 실시간 음성 & 기기 제어 모드</p>
-        </div>
-        """,
+        '<p style="text-align:center;color:#2ecc71;font-size:14px;font-weight:bold;margin-top:8px;">연결하기</p>',
         unsafe_allow_html=True,
     )
 
-    # 제어권 ON/OFF 토글 버튼 및 통화 종료 버튼 바
-    col_ctrl, col_end = st.columns([2, 1])
-    with col_ctrl:
-        st.session_state.phone_control = st.toggle(
-            "📱 폰 제어권 허용 (자비스 원격 조작)",
-            value=st.session_state.phone_control,
-        )
-    with col_end:
-        if st.button("🔴 통화 종료", use_container_width=True):
+# ==========================================
+# [화면 2] 실시간 타이머 + 동그란 빨간 끊기 버튼 통화 화면
+# ==========================================
+else:
+    if not st.session_state.call_start_ts:
+        st.session_state.call_start_ts = int(datetime.now().timestamp() * 1000)
+
+    start_ms = st.session_state.call_start_ts
+
+    # 1초마다 실시간으로 숫자가 올라가는 브라우저 내장 통화 타이머 위젯
+    components.html(
+        f"""
+        <div style="
+            background: linear-gradient(145deg, #12151e, #1e2433);
+            border: 1px solid #2e374d;
+            border-radius: 24px;
+            padding: 18px 16px;
+            text-align: center;
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+        ">
+            <div style="
+                display: inline-block;
+                background: rgba(46, 204, 113, 0.18);
+                color: #2ecc71;
+                padding: 4px 14px;
+                border-radius: 20px;
+                font-size: 13px;
+                font-weight: bold;
+                margin-bottom: 6px;
+            ">● 통화 중</div>
+            <div style="font-size: 24px; font-weight: 800; color: #ffffff; margin: 2px 0;">JARVIS AI</div>
+            <div id="live-timer" style="
+                font-size: 30px;
+                font-weight: 700;
+                color: #2ecc71;
+                letter-spacing: 2px;
+                margin-top: 4px;
+                font-variant-numeric: tabular-nums;
+            ">00:00</div>
+        </div>
+        <script>
+            const startTs = {start_ms};
+            function updateCallTimer() {{
+                const diff = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
+                const mins = String(Math.floor(diff / 60)).padStart(2, '0');
+                const secs = String(diff % 60).padStart(2, '0');
+                const el = document.getElementById('live-timer');
+                if (el) el.textContent = mins + ':' + secs;
+            }}
+            updateCallTimer();
+            setInterval(updateCallTimer, 1000);
+        </script>
+        """,
+        height=155,
+    )
+
+    # 동그란 빨간 끊기 버튼 & 제어권 토글 스위치 배치
+    c_left, c_mid, c_right = st.columns([1.2, 1, 1.2])
+    with c_mid:
+        st.markdown('<div class="end-call-wrap">', unsafe_allow_html=True)
+        if st.button("📵", key="btn_hangup_call"):
             st.session_state.started = False
+            st.session_state.call_start_ts = None
             st.session_state.latest_b64_audio = None
             st.rerun()
+        st.markdown(
+            '<p style="text-align:center;color:#ff4b4b;font-size:13px;font-weight:bold;margin-top:4px;">통화 끊기</p></div>',
+            unsafe_allow_html=True,
+        )
 
-    if st.session_state.phone_control:
-        st.caption("✅ 제어권 ON: '유튜브 틀어줘', '네이버 검색해줘', '지도 켜줘', '전화 걸어줘' 등으로 폰을 조종할 수 있어!")
-    else:
-        st.caption("🔒 제어권 잠금: 현재 자비스의 폰 조작 권한이 차단되어 있어. (대화만 가능)")
+    st.session_state.phone_control = st.toggle(
+        "📱 폰 제어권 허용 (켜면 자비스가 앱·검색·전화 실행)",
+        value=st.session_state.phone_control,
+    )
 
     with st.sidebar:
         st.header("자비스 통화 설정")
@@ -276,12 +323,10 @@ else:
             st.session_state.latest_b64_audio = None
             st.rerun()
 
-    # 자비스가 폰 제어 명령을 내렸을 때 즉시 실행 카드 표시
     if st.session_state.pending_action and st.session_state.phone_control:
         act_title, act_url = st.session_state.pending_action
         st.markdown(f'<div class="action-card">📲 <b>자비스 폰 제어 실행 준비:</b> {act_title}</div>', unsafe_allow_html=True)
         st.link_button(f"🚀 지금 바로 [{act_title}] 실행하기", act_url, use_container_width=True)
-        # 자동 팝업 오픈 시도 스크립트
         components.html(f"<script>window.open('{act_url}', '_blank');</script>", height=0)
 
     client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=st.secrets["GROQ_API_KEY"])
@@ -291,7 +336,7 @@ else:
         with st.chat_message(m["role"], avatar=av):
             st.write(m["content"])
 
-    audio_val = st.audio_input("🎙️ 말하기 버튼을 누르고 통화하듯 말해봐!")
+    audio_val = st.audio_input("🎙️ 마이크 버튼을 누르고 통화하듯 말해봐!")
 
     with st.form("txt_form", clear_on_submit=True):
         c1, c2 = st.columns([4, 1])
@@ -326,9 +371,6 @@ else:
                         "만약 성현님이 유튜브, 네이버 검색, 지도/길찾기, 전화 걸기, 문자 보내기, 음악 재생, 날씨, 뉴스 실행을 요청하면, "
                         "대답 맨 마지막 줄에 반드시 [ACTION:종류|검색어또는번호] 형식을 정확히 한 줄 붙여줘. "
                         "종류는 youtube, naver, map, call, sms, music, weather, news 중 하나만 써야 해. "
-                        "예시1: 유튜브에서 아이유 노래 틀어줘 -> 대답 끝에 [ACTION:youtube|아이유 노래] "
-                        "예시2: 강남역 지도 켜줘 -> 대답 끝에 [ACTION:map|강남역] "
-                        "예시3: 01012345678로 전화 걸어줘 -> 대답 끝에 [ACTION:call|01012345678] "
                         "단순 대화일 때는 [ACTION:...] 태그를 절대 붙이지 마."
                         if st.session_state.phone_control
                         else "현재 성현님이 스마트폰 제어권을 잠금(OFF) 상태로 두었어. 만약 폰 조작을 시키면 '지금 제어권 버튼이 꺼져 있어서 내가 폰을 건드릴 수 없어! 위에서 제어권 허용 버튼을 켜줘!'라고 안내해."
@@ -357,7 +399,6 @@ else:
                             err = e
 
                     if reply:
-                        # [ACTION:종류|파라미터] 태그 추출 및 실행 연결
                         action_match = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
                         clean_reply = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
                         clean_reply = force_banmal(clean_reply)
