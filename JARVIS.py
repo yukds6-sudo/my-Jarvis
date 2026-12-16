@@ -2,7 +2,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from openai import OpenAI
 import edge_tts, asyncio, speech_recognition as sr
-import os, io, wave, tempfile, re, base64, urllib.parse
+import os, io, wave, tempfile, re, base64, urllib.parse, random
 from datetime import datetime
 from PIL import Image, ImageDraw
 
@@ -50,7 +50,6 @@ st.markdown(
         min-width: 180px !important;
     }}
 
-    /* 검은색 알약 통화 바 (상단 중앙 고정 + 드래그 이동 가능 + 절대 안 사라짐) */
     div[data-testid="stHorizontalBlock"]:has(.pill-marker) {{
         position: fixed !important;
         top: 56px;
@@ -73,7 +72,6 @@ st.markdown(
         z-index: 999990 !important;
         box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55) !important;
     }}
-    /* 통화 바가 고정된 만큼 본문 위쪽 여백 확보 */
     div[data-testid="stAppViewBlockContainer"]:has(.pill-marker) {{
         padding-top: 115px !important;
     }}
@@ -110,7 +108,6 @@ st.markdown(
         justify-content: center !important;
     }}
 
-    /* 초록색 원형 버튼 + 정중앙 하얀 수화기 */
     div[data-testid="stColumn"]:has(.green-btn) div.stButton > button {{
         width: 54px !important;
         height: 54px !important;
@@ -130,7 +127,6 @@ st.markdown(
         box-shadow: 0 4px 12px rgba(52, 199, 89, 0.5) !important;
     }}
 
-    /* 빨간색 원형 버튼 + 정중앙 하얀 수화기 */
     div[data-testid="stColumn"]:has(.red-btn) div.stButton > button {{
         width: 54px !important;
         height: 54px !important;
@@ -174,22 +170,49 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-async def _tts(text, voice, path):
-    await edge_tts.Communicate(
-        text, voice, rate="+3%", pitch="-8Hz"
-    ).save(path)
+# 문장 뉘앙스(질문/감탄/망설임/짧은 추임새)에 따라 박자와 음높이를 불규칙하게 조절하는 인간형 TTS
+def _pick_prosody(seg):
+    s = seg.strip()
+    if any(k in s for k in ["음...", "어...", "글쎄", "잠깐", "음,", "어,"]):
+        return "-9%", "-11Hz"
+    if s.endswith("!") or any(k in s for k in ["와", "대박", "진짜", "완전", "오!", "헐"]):
+        r = random.choice(["+11%", "+14%", "+16%"])
+        p = random.choice(["-3Hz", "-4Hz"])
+        return r, p
+    if s.endswith("?"):
+        r = random.choice(["+4%", "+7%"])
+        p = random.choice(["-4Hz", "-5Hz"])
+        return r, p
+    if len(s) <= 8:
+        return random.choice(["+8%", "+12%"]), "-6Hz"
+    return random.choice(["-2%", "+2%", "+6%", "+9%"]), random.choice(["-7Hz", "-8Hz", "-9Hz"])
+
+async def _human_tts_bytes(text, voice):
+    # 문장 부호(..., !, ?, ,) 기준으로 호흡 단위를 불규칙하게 분할
+    raw_parts = re.split(r'(?<=[.!?…])\s+|(?<=,)\s+', text.strip())
+    parts = [p.strip() for p in raw_parts if re.sub(r'[^\w가-힣]', '', p)]
+    if not parts:
+        parts = [text.strip()]
+
+    audio_chunks = bytearray()
+    for part in parts:
+        clean = re.sub(r'[*#_~`\[\]\(\)"\']', "", part).strip()
+        if not clean:
+            continue
+        rate, pitch = _pick_prosody(clean)
+        comm = edge_tts.Communicate(clean, voice, rate=rate, pitch=pitch)
+        async for chunk in comm.stream():
+            if chunk["type"] == "audio":
+                audio_chunks.extend(chunk["data"])
+    return bytes(audio_chunks)
 
 def make_audio(text, voice="ko-KR-HyunsuNeural"):
     try:
-        clean = re.sub(r'[*#_~`\[\]\(\)"\']', "", text)
-        clean = clean.replace("\n", " ").strip()
-        if not clean:
+        if not text or not text.strip():
             return None
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".mp3") as f:
-            p = f.name
-        asyncio.run(_tts(clean, voice, p))
-        data = open(p, "rb").read()
-        os.remove(p)
+        data = asyncio.run(_human_tts_bytes(text, voice))
+        if not data:
+            return None
         return base64.b64encode(data).decode("utf-8")
     except Exception:
         return None
@@ -278,7 +301,6 @@ def get_action(kind, param=""):
 def add_msg(role, content):
     st.session_state.messages.append({"role": role, "content": content})
 
-# 검은색 통화 바 위쪽 '=' 드래그 핸들 & 내부 실시간 타이머 동기화 (Streamlit DOM 안전 방식)
 def sync_pill_drag_and_timer(start_ms, in_call, visible):
     js_call = "true" if in_call else "false"
     js_vis = "true" if visible else "false"
@@ -292,7 +314,6 @@ def sync_pill_drag_and_timer(start_ms, in_call, visible):
             const inCall = {js_call};
             const startTs = {start_ms or 0};
 
-            // 혹시 남아있는 예전 하단 버블 제거
             const oldBubble = doc.getElementById('jarvis-float-bubble');
             if (oldBubble) oldBubble.remove();
 
@@ -304,7 +325,6 @@ def sync_pill_drag_and_timer(start_ms, in_call, visible):
 
             const getPill = () => doc.querySelector('div[data-testid="stHorizontalBlock"]:has(.pill-marker)');
 
-            // Streamlit DOM 내부를 건드리지 않고 body에 독립된 '=' 손잡이를 올려 통화 바 상단 중앙에 동기화
             if (!grip) {{
                 grip = doc.createElement('div');
                 grip.id = 'jarvis-top-grip';
@@ -432,9 +452,6 @@ st.session_state.setdefault("messages", [{"role": "assistant", "content": welcom
 st.session_state.setdefault("last_audio", None)
 st.session_state.setdefault("b64_audio", None)
 
-# ==========================================
-# [화면 1] 깔끔한 '시작하기' 첫 화면
-# ==========================================
 if not st.session_state.started:
     sync_pill_drag_and_timer(0, False, False)
     st.markdown("<br>", unsafe_allow_html=True)
@@ -451,195 +468,4 @@ if not st.session_state.started:
         unsafe_allow_html=True,
     )
 
-    _, bm, _ = st.columns([0.5, 2.5, 0.5])
-    with bm:
-        if st.button("시작하기", type="primary", use_container_width=True):
-            st.session_state.started = True
-            st.session_state.in_call = False
-            st.rerun()
-
-# ==========================================
-# [화면 2] 자비스 내부 화면 (단일 고정·드래그 통화 알약 바)
-# ==========================================
-else:
-    if st.session_state.in_call and not st.session_state.call_ts:
-        st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
-
-    c_left, c_mid, c_right = st.columns([1, 1, 1])
-    with c_left:
-        st.markdown('<span class="pill-marker green-btn"></span>', unsafe_allow_html=True)
-        if st.button(" ", key="btn_call_start"):
-            st.session_state.in_call = True
-            st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
-            st.session_state.b64_audio = make_audio(welcome_msg, voice_id)
-            st.rerun()
-    with c_mid:
-        init_txt = "00:00" if st.session_state.in_call else "통화걸기"
-        init_col = "#34c759" if st.session_state.in_call else "#e5e5ea"
-        st.markdown(
-            f'<div id="jarvis-pill-status" style="text-align:center;color:{init_col};'
-            'font-size:15px;font-weight:800;white-space:nowrap;line-height:1;'
-            f'margin-top:6px;font-variant-numeric:tabular-nums;">{init_txt}</div>',
-            unsafe_allow_html=True,
-        )
-    with c_right:
-        st.markdown('<span class="red-btn"></span>', unsafe_allow_html=True)
-        if st.button(" ", key="btn_call_end"):
-            st.session_state.in_call = False
-            st.session_state.call_ts = None
-            st.session_state.b64_audio = None
-            st.toast("통화가 종료되었습니다.")
-            st.rerun()
-
-    sync_pill_drag_and_timer(st.session_state.call_ts, st.session_state.in_call, True)
-
-    st.session_state.ctrl = st.toggle(
-        "📱 폰 제어권 허용 (앱·검색·전화 실행)",
-        value=st.session_state.ctrl,
-    )
-
-    with st.sidebar:
-        st.header("자비스 설정")
-        st.caption("목소리: 중저음 남자 성우 (현수)")
-        st.caption("제어권: " + ("ON" if st.session_state.ctrl else "OFF"))
-        st.caption("내 프로필: " + ("연결됨" if my_profile else "없음"))
-        if st.button("대화 내용 비우기", use_container_width=True):
-            st.session_state.messages = [{"role": "assistant", "content": welcome_msg}]
-            st.session_state.action = None
-            st.session_state.b64_audio = None
-            st.rerun()
-        if st.button("처음 시작 화면으로", use_container_width=True):
-            st.session_state.started = False
-            st.session_state.in_call = False
-            st.session_state.call_ts = None
-            st.rerun()
-
-    if st.session_state.action and st.session_state.ctrl:
-        t_act, u_act = st.session_state.action
-        st.markdown(
-            f'<div class="action-card">📲 <b>폰 제어 준비:</b> {t_act}</div>',
-            unsafe_allow_html=True,
-        )
-        st.link_button(
-            f"🚀 [{t_act}] 바로 실행하기", u_act, use_container_width=True
-        )
-        components.html(f"<script>window.open('{u_act}', '_blank');</script>", height=0)
-
-    client = OpenAI(
-        base_url="https://api.groq.com/openai/v1",
-        api_key=st.secrets["GROQ_API_KEY"],
-    )
-
-    for m in st.session_state.messages:
-        av = (logo or "🤖") if m["role"] == "assistant" else "🧑"
-        with st.chat_message(m["role"], avatar=av):
-            st.write(m["content"])
-
-    audio_val = st.audio_input("🎙️ 마이크 버튼을 누르고 통화하듯 말해봐!")
-
-    with st.form("f_txt", clear_on_submit=True):
-        c1, c2 = st.columns([4, 1])
-        typed = c1.text_input(
-            "입력", placeholder="말하거나 명령 내리기", label_visibility="collapsed"
-        )
-        sent = c2.form_submit_button("전송", use_container_width=True)
-
-    user_text = None
-    if sent and typed.strip():
-        user_text = typed.strip()
-    elif audio_val is not None and audio_val.file_id != st.session_state.last_audio:
-        st.session_state.last_audio = audio_val.file_id
-        with st.spinner("음성 듣는 중..."):
-            user_text = stt_ko(audio_val)
-        if not user_text:
-            st.warning("목소리가 잘 안 들렸어! 다시 말해줘!")
-
-    if user_text:
-        add_msg("user", user_text)
-        with st.chat_message("user", avatar="🧑"):
-            st.write(user_text)
-
-        with st.chat_message("assistant", avatar=logo or "🤖"):
-            with st.spinner("생각하는 중..."):
-                try:
-                    live = [m.id for m in client.models.list().data]
-                    skip = [
-                        "whisper", "guard", "tts", "orpheus", "playai",
-                        "canopylabs", "embed", "scout", "8b", "instant",
-                        "gemma", "distil", "compound",
-                    ]
-                    pref = [
-                        "llama-3.3-70b-versatile",
-                        "openai/gpt-oss-120b",
-                        "qwen/qwen3-32b",
-                    ]
-                    models = [m for m in pref if m in live] + [
-                        m for m in live
-                        if m not in pref and not any(k in m.lower() for k in skip)
-                    ]
-
-                    if st.session_state.ctrl:
-                        c_rule = (
-                            "제어권 ON 상태야. "
-                            "유튜브, 네이버, 지도, 전화, 문자, 음악, 날씨, 뉴스 실행 요청 시 "
-                            "대답 맨 끝에 [ACTION:종류|검색어] 형식을 붙여줘. "
-                            "종류는 youtube, naver, map, call, sms, music, weather, news 중 하나야."
-                        )
-                    else:
-                        c_rule = (
-                            "제어권 OFF 상태야. "
-                            "폰 조작을 요청하면 위에서 제어권 허용 버튼을 켜달라고 안내해."
-                        )
-
-                    sys_p = (
-                        "너는 성현님과 실시간 전화 통화 중인 단짝 AI 비서 자비스야. "
-                        "자연스러운 한국어 반말로 대답하고 외계어는 쓰지 마. "
-                        "모르는 걸 물어봐도 탐정처럼 재미있게 추측해서 대답해. "
-                        "누가 만들었냐고 물으면 성현님이 직접 만들었다고 대답해. "
-                        f"{c_rule}\n"
-                        f"[성현님 정보]\n{my_profile}"
-                    )
-
-                    msgs = (
-                        [{"role": "system", "content": sys_p}]
-                        + st.session_state.messages[-8:]
-                    )
-                    reply, err = None, None
-                    for mn in models[:3]:
-                        try:
-                            res = client.chat.completions.create(
-                                model=mn,
-                                messages=msgs,
-                                temperature=0.65,
-                                max_tokens=1024,
-                            )
-                            if res.choices[0].message.content:
-                                reply = res.choices[0].message.content
-                                break
-                        except Exception as e:
-                            err = e
-
-                    if reply:
-                        am = re.search(
-                            r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply
-                        )
-                        clean = to_banmal(
-                            re.sub(r"\[ACTION:.*?\]", "", reply).strip()
-                        )
-                        if am and st.session_state.ctrl:
-                            st.session_state.action = get_action(
-                                am.group(1).lower(), am.group(2).strip()
-                            )
-                        else:
-                            st.session_state.action = None
-                        st.write(clean)
-                        add_msg("assistant", clean)
-                        st.session_state.b64_audio = make_audio(clean, voice_id)
-                        if st.session_state.action:
-                            st.rerun()
-                    else:
-                        st.error(f"오류: {err}")
-                except Exception as e:
-                    st.error(f"오류: {e}")
-
-    play_audio(st.session_state.b64_audio)
+    _, bm, _
