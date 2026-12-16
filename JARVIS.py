@@ -125,7 +125,6 @@ def make_audio(text, voice="ko-KR-InJoonNeural"):
     except Exception:
         return None
 
-# 재생 막대기와 버튼을 완전히 숨기고 백그라운드에서 소리만 자동 재생
 def play_audio(b64):
     if b64:
         uid = int(time.time() * 1000)
@@ -201,6 +200,23 @@ def get_action(kind, param=""):
 
 def add_msg(role, content):
     st.session_state.messages.append({"role": role, "content": content})
+
+def get_groq_models(client):
+    if st.session_state.get("live_models"):
+        return st.session_state.live_models
+    try:
+        live = [m.id for m in client.models.list().data]
+        skip = ["whisper", "guard", "tts", "orpheus", "playai", "canopylabs", "embed", "compound"]
+        pref = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]
+        picked = [m for m in pref if m in live] + [
+            m for m in live if m not in pref and not any(k in m.lower() for k in skip)
+        ]
+        if picked:
+            st.session_state.live_models = picked
+            return picked
+    except Exception:
+        pass
+    return ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
 
 def sync_pill(start_ms, in_call, visible):
     js_call = "true" if in_call else "false"
@@ -415,8 +431,9 @@ else:
                         ("assistant", "오, 마침 잘 됐네! 나랑 끝말잇기 한 판 하든가, 아니면 내가 유튜브에서 웃긴 영상 하나 틀어줄까? 뭐 하고 놀지 골라봐!"),
                     ]
                     msgs = [{"role": "system", "content": sys_p}] + [{"role": r, "content": c} for r, c in samples] + st.session_state.messages[-6:]
+                    models = get_groq_models(client)
                     reply, err = None, None
-                    for mn in ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen/qwen3-32b"]:
+                    for mn in models[:3]:
                         try:
                             res = client.chat.completions.create(
                                 model=mn, messages=msgs, temperature=0.75,
