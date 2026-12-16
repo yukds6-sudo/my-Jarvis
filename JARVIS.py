@@ -51,7 +51,10 @@ st.markdown(
         border-radius: 999px !important; padding: 10px 12px 0 12px !important; gap: 0 !important;
         z-index: 999990 !important; box-shadow: 0 12px 28px rgba(0,0,0,0.55) !important;
     }}
-    div[data-testid="stAppViewBlockContainer"]:has(.pill-marker) {{ padding-top: 115px !important; }}
+    div[data-testid="stAppViewBlockContainer"]:has(.pill-marker) {{
+        padding-top: 115px !important;
+        padding-bottom: 195px !important;
+    }}
     div[data-testid="stHorizontalBlock"]:has(.pill-marker) > div[data-testid="stColumn"] {{
         width: auto !important; min-width: 0 !important; flex: 0 0 auto !important;
         display: flex !important; flex-direction: column !important; align-items: center !important;
@@ -80,11 +83,31 @@ st.markdown(
         color: transparent !important; border: none !important; padding: 0 !important; margin: 0 !important;
         transform: rotate(135deg);
     }}
-    [data-testid='stAudioInput']>div {{
-        min-height: 74px !important; border-radius: 18px !important;
-        border: 2px solid #34c759 !important; padding: 8px 14px !important;
+
+    /* 질문 입력창(마이크 + 텍스트 입력)을 화면 제일 아래 바닥에 고정 */
+    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .bottom-dock-marker) {{
+        position: fixed !important;
+        bottom: 0 !important;
+        left: 50% !important;
+        transform: translateX(-50%) !important;
+        width: 100% !important;
+        max-width: 730px !important;
+        background: var(--background-color, #ffffff) !important;
+        border-top: 1px solid rgba(128, 128, 128, 0.25) !important;
+        padding: 8px 16px 12px 16px !important;
+        z-index: 99990 !important;
+        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08) !important;
+        gap: 6px !important;
     }}
-    [data-testid='stAudioInput'] button {{ width: 52px !important; height: 52px !important; transform: scale(1.12); }}
+    div[data-testid="stElementContainer"]:has(.bottom-dock-marker) {{
+        display: none !important;
+    }}
+
+    [data-testid='stAudioInput']>div {{
+        min-height: 62px !important; border-radius: 16px !important;
+        border: 2px solid #34c759 !important; padding: 6px 12px !important;
+    }}
+    [data-testid='stAudioInput'] button {{ width: 46px !important; height: 46px !important; transform: scale(1.08); }}
     .action-card {{
         background: #1b2234; border-left: 4px solid #3498db;
         padding: 12px 16px; border-radius: 12px; margin: 10px 0;
@@ -380,83 +403,90 @@ else:
 
     client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=st.secrets["GROQ_API_KEY"])
 
-    for m in st.session_state.messages:
-        av = (logo or "🤖") if m["role"] == "assistant" else "🧑"
-        with st.chat_message(m["role"], avatar=av):
-            st.write(m["content"])
+    chat_box = st.container()
+    with chat_box:
+        for m in st.session_state.messages:
+            av = (logo or "🤖") if m["role"] == "assistant" else "🧑"
+            with st.chat_message(m["role"], avatar=av):
+                st.write(m["content"])
 
-    audio_val = st.audio_input("🎙️ 마이크 버튼을 누르고 통화하듯 말해봐!")
-
-    with st.form("f_txt", clear_on_submit=True):
-        c1, c2 = st.columns([4, 1])
-        typed = c1.text_input("입력", placeholder="말하거나 명령 내리기", label_visibility="collapsed")
-        sent = c2.form_submit_button("전송", use_container_width=True)
+    # 화면 제일 아래 바닥에 고정되는 질문 입력 도크
+    bottom_dock = st.container()
+    with bottom_dock:
+        st.markdown('<span class="bottom-dock-marker"></span>', unsafe_allow_html=True)
+        audio_val = st.audio_input("🎙️ 마이크 버튼을 누르고 통화하듯 말해봐!")
+        with st.form("f_txt", clear_on_submit=True):
+            c1, c2 = st.columns([4, 1])
+            typed = c1.text_input("입력", placeholder="말하거나 명령 내리기", label_visibility="collapsed")
+            sent = c2.form_submit_button("전송", use_container_width=True)
 
     user_text = None
     if sent and typed.strip():
         user_text = typed.strip()
     elif audio_val is not None and audio_val.file_id != st.session_state.last_audio:
         st.session_state.last_audio = audio_val.file_id
-        with st.spinner("듣는 중..."):
-            user_text = stt_ko(audio_val)
-        if not user_text:
-            st.warning("목소리가 잘 안 들렸어! 다시 말해줘!")
+        with chat_box:
+            with st.spinner("듣는 중..."):
+                user_text = stt_ko(audio_val)
+            if not user_text:
+                st.warning("목소리가 잘 안 들렸어! 다시 말해줘!")
 
     if user_text:
         add_msg("user", user_text)
-        with st.chat_message("user", avatar="🧑"):
-            st.write(user_text)
+        with chat_box:
+            with st.chat_message("user", avatar="🧑"):
+                st.write(user_text)
 
-        with st.chat_message("assistant", avatar=logo or "🤖"):
-            with st.spinner("대답 중..."):
-                try:
-                    c_rule = (
-                        "제어권 ON: 유튜브, 네이버, 지도, 전화, 문자, 음악, 날씨, 뉴스 실행 요청 시 "
-                        "대답 끝에 [ACTION:종류|검색어] 붙여줘(종류: youtube,naver,map,call,sms,music,weather,news)."
-                        if st.session_state.ctrl
-                        else "제어권 OFF: 폰 조작 요청 시 위에서 제어권 허용 버튼을 켜달라고 말해."
-                    )
-                    sys_p = (
-                        "너는 성현님이 직접 만든 센스 넘치고 유쾌한 단짝 AI 비서 '자비스'야. "
-                        "친한 베프와 전화 통화하듯 '음...', '어,', '진짜?', '그치,' 같은 자연스러운 추임새와 쉼표를 섞어 "
-                        "짧고 생동감 넘치는 구어체 반말(2~3문장)로 대답해. "
-                        "'추리', '탐정', '레이더', '촉으로는' 같은 뻔한 말투는 절대 금지. "
-                        "누가 만들었냐고 물으면 성현님이 직접 코딩해서 만들었다고 자랑스럽게 대답해. "
-                        f"{c_rule}\n[성현님 정보]\n{my_profile}"
-                    )
-                    samples = [
-                        ("user", "오늘 저녁 뭐 먹을까?"),
-                        ("assistant", "음... 오늘 날씨엔 따끈한 국물이나 매콤한 거 땡기지 않아? 제육볶음에 계란후라이 하나 딱 얹어 먹으면 최고일 것 같은데! 너는 한식이 땡겨, 아니면 면 종류가 땡겨?"),
-                        ("user", "나 지금 심심해"),
-                        ("assistant", "오, 마침 잘 됐네! 나랑 끝말잇기 한 판 하든가, 아니면 내가 유튜브에서 웃긴 영상 하나 틀어줄까? 뭐 하고 놀지 골라봐!"),
-                    ]
-                    msgs = [{"role": "system", "content": sys_p}] + [{"role": r, "content": c} for r, c in samples] + st.session_state.messages[-6:]
-                    models = get_groq_models(client)
-                    reply, err = None, None
-                    for mn in models[:3]:
-                        try:
-                            res = client.chat.completions.create(
-                                model=mn, messages=msgs, temperature=0.75,
-                                frequency_penalty=0.55, presence_penalty=0.45, max_tokens=512,
-                            )
-                            if res.choices[0].message.content:
-                                reply = res.choices[0].message.content
-                                break
-                        except Exception as e:
-                            err = e
+            with st.chat_message("assistant", avatar=logo or "🤖"):
+                with st.spinner("대답 중..."):
+                    try:
+                        c_rule = (
+                            "제어권 ON: 유튜브, 네이버, 지도, 전화, 문자, 음악, 날씨, 뉴스 실행 요청 시 "
+                            "대답 끝에 [ACTION:종류|검색어] 붙여줘(종류: youtube,naver,map,call,sms,music,weather,news)."
+                            if st.session_state.ctrl
+                            else "제어권 OFF: 폰 조작 요청 시 위에서 제어권 허용 버튼을 켜달라고 말해."
+                        )
+                        sys_p = (
+                            "너는 성현님이 직접 만든 센스 넘치고 유쾌한 단짝 AI 비서 '자비스'야. "
+                            "친한 베프와 전화 통화하듯 '음...', '어,', '진짜?', '그치,' 같은 자연스러운 추임새와 쉼표를 섞어 "
+                            "짧고 생동감 넘치는 구어체 반말(2~3문장)로 대답해. "
+                            "'추리', '탐정', '레이더', '촉으로는' 같은 뻔한 말투는 절대 금지. "
+                            "누가 만들었냐고 물으면 성현님이 직접 코딩해서 만들었다고 자랑스럽게 대답해. "
+                            f"{c_rule}\n[성현님 정보]\n{my_profile}"
+                        )
+                        samples = [
+                            ("user", "오늘 저녁 뭐 먹을까?"),
+                            ("assistant", "음... 오늘 날씨엔 따끈한 국물이나 매콤한 거 땡기지 않아? 제육볶음에 계란후라이 하나 딱 얹어 먹으면 최고일 것 같은데! 너는 한식이 땡겨, 아니면 면 종류가 땡겨?"),
+                            ("user", "나 지금 심심해"),
+                            ("assistant", "오, 마침 잘 됐네! 나랑 끝말잇기 한 판 하든가, 아니면 내가 유튜브에서 웃긴 영상 하나 틀어줄까? 뭐 하고 놀지 골라봐!"),
+                        ]
+                        msgs = [{"role": "system", "content": sys_p}] + [{"role": r, "content": c} for r, c in samples] + st.session_state.messages[-6:]
+                        models = get_groq_models(client)
+                        reply, err = None, None
+                        for mn in models[:3]:
+                            try:
+                                res = client.chat.completions.create(
+                                    model=mn, messages=msgs, temperature=0.75,
+                                    frequency_penalty=0.55, presence_penalty=0.45, max_tokens=512,
+                                )
+                                if res.choices[0].message.content:
+                                    reply = res.choices[0].message.content
+                                    break
+                            except Exception as e:
+                                err = e
 
-                    if reply:
-                        am = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
-                        clean = to_banmal(re.sub(r"\[ACTION:.*?\]", "", reply).strip())
-                        st.session_state.action = get_action(am.group(1).lower(), am.group(2).strip()) if (am and st.session_state.ctrl) else None
-                        st.write(clean)
-                        add_msg("assistant", clean)
-                        st.session_state.b64_audio = make_audio(clean, voice_id)
-                        if st.session_state.action:
-                            st.rerun()
-                    else:
-                        st.error(f"오류: {err}")
-                except Exception as e:
-                    st.error(f"오류: {e}")
+                        if reply:
+                            am = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
+                            clean = to_banmal(re.sub(r"\[ACTION:.*?\]", "", reply).strip())
+                            st.session_state.action = get_action(am.group(1).lower(), am.group(2).strip()) if (am and st.session_state.ctrl) else None
+                            st.write(clean)
+                            add_msg("assistant", clean)
+                            st.session_state.b64_audio = make_audio(clean, voice_id)
+                            if st.session_state.action:
+                                st.rerun()
+                        else:
+                            st.error(f"오류: {err}")
+                    except Exception as e:
+                        st.error(f"오류: {e}")
 
     play_audio(st.session_state.b64_audio)
