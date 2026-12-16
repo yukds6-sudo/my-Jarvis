@@ -50,25 +50,32 @@ st.markdown(
         min-width: 180px !important;
     }}
 
-    /* 검은색 알약 통화 바 (가운데 위 = 드래그 손잡이 포함) */
+    /* 검은색 알약 통화 바 (상단 중앙 고정 + 드래그 이동 가능 + 절대 안 사라짐) */
     div[data-testid="stHorizontalBlock"]:has(.pill-marker) {{
-        position: relative !important;
+        position: fixed !important;
+        top: 56px;
+        left: 50%;
+        transform: translateX(-50%);
         display: flex !important;
         flex-direction: row !important;
         flex-wrap: nowrap !important;
         justify-content: space-between !important;
         align-items: center !important;
-        width: 264px !important;
-        max-width: 264px !important;
-        height: 82px !important;
-        margin: 6px auto 14px auto !important;
+        width: 268px !important;
+        max-width: 268px !important;
+        height: 84px !important;
+        margin: 0 !important;
         background: #0b0c10 !important;
         border: 2px solid #2c2f3a !important;
         border-radius: 999px !important;
-        padding: 8px 11px 0 11px !important;
+        padding: 10px 12px 0 12px !important;
         gap: 0 !important;
-        z-index: 99990 !important;
-        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5) !important;
+        z-index: 999990 !important;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55) !important;
+    }}
+    /* 통화 바가 고정된 만큼 본문 위쪽 여백 확보 */
+    div[data-testid="stAppViewBlockContainer"]:has(.pill-marker) {{
+        padding-top: 115px !important;
     }}
     div[data-testid="stHorizontalBlock"]:has(.pill-marker) > div[data-testid="stColumn"] {{
         width: auto !important;
@@ -271,151 +278,95 @@ def get_action(kind, param=""):
 def add_msg(role, content):
     st.session_state.messages.append({"role": role, "content": content})
 
-# 검은색 통화 바 상단 '=' 드래그 핸들 + 하단 동그란 타이머 위젯
-def render_call_widgets(start_ms, active):
-    js_active = "true" if active else "false"
+# 검은색 통화 바 위쪽 '=' 드래그 핸들 & 내부 실시간 타이머 동기화 (Streamlit DOM 안전 방식)
+def sync_pill_drag_and_timer(start_ms, in_call, visible):
+    js_call = "true" if in_call else "false"
+    js_vis = "true" if visible else "false"
     components.html(
         f"""
         <script>
         (function() {{
             const doc = window.parent.document;
+            const win = window.parent;
+            const visible = {js_vis};
+            const inCall = {js_call};
+            const startTs = {start_ms or 0};
 
-            // 1. 검은색 통화 바 가운데 위에 '=' 드래그 손잡이 부착 및 이동 활성화
-            const pill = doc.querySelector('div[data-testid="stHorizontalBlock"]:has(.pill-marker)');
-            if (pill && !doc.getElementById('jarvis-pill-grip')) {{
-                const grip = doc.createElement('div');
-                grip.id = 'jarvis-pill-grip';
+            // 혹시 남아있는 예전 하단 버블 제거
+            const oldBubble = doc.getElementById('jarvis-float-bubble');
+            if (oldBubble) oldBubble.remove();
+
+            let grip = doc.getElementById('jarvis-top-grip');
+            if (!visible) {{
+                if (grip) grip.remove();
+                return;
+            }}
+
+            const getPill = () => doc.querySelector('div[data-testid="stHorizontalBlock"]:has(.pill-marker)');
+
+            // Streamlit DOM 내부를 건드리지 않고 body에 독립된 '=' 손잡이를 올려 통화 바 상단 중앙에 동기화
+            if (!grip) {{
+                grip = doc.createElement('div');
+                grip.id = 'jarvis-top-grip';
                 grip.textContent = '=';
-                grip.title = '꾹 눌러서 이동';
+                grip.title = '꾹 눌러서 통화 바 이동';
                 grip.style.cssText = [
-                    'position:absolute',
-                    'top:2px',
-                    'left:50%',
-                    'transform:translateX(-50%)',
-                    'width:56px',
-                    'height:18px',
-                    'line-height:14px',
+                    'position:fixed',
+                    'width:64px',
+                    'height:22px',
+                    'line-height:18px',
                     'text-align:center',
-                    'color:#98989f',
-                    'font-size:18px',
+                    'color:#b0b0b8',
+                    'font-size:20px',
                     'font-weight:900',
-                    'letter-spacing:1px',
                     'cursor:grab',
                     'user-select:none',
                     'touch-action:none',
-                    'z-index:10'
+                    'z-index:999999'
                 ].join(';');
-                pill.appendChild(grip);
+                doc.body.appendChild(grip);
 
-                let pDrag = false, px = 0, py = 0;
-                const pStart = (cx, cy) => {{
-                    pDrag = true;
+                let dragging = false, ox = 0, oy = 0;
+                const startDrag = (cx, cy) => {{
+                    const p = getPill();
+                    if (!p) return;
+                    dragging = true;
                     grip.style.cursor = 'grabbing';
-                    const r = pill.getBoundingClientRect();
-                    px = cx - r.left;
-                    py = cy - r.top;
-                    pill.style.position = 'fixed';
-                    pill.style.margin = '0';
-                    pill.style.left = r.left + 'px';
-                    pill.style.top = r.top + 'px';
-                    pill.style.zIndex = '999998';
+                    const r = p.getBoundingClientRect();
+                    ox = cx - r.left;
+                    oy = cy - r.top;
+                    p.style.transform = 'none';
+                    p.style.left = r.left + 'px';
+                    p.style.top = r.top + 'px';
                 }};
-                const pMove = (cx, cy) => {{
-                    if (!pDrag) return;
-                    const maxX = window.parent.innerWidth - pill.offsetWidth;
-                    const maxY = window.parent.innerHeight - pill.offsetHeight;
-                    const nx = Math.max(4, Math.min(maxX - 4, cx - px));
-                    const ny = Math.max(4, Math.min(maxY - 4, cy - py));
-                    pill.style.left = nx + 'px';
-                    pill.style.top = ny + 'px';
+                const moveDrag = (cx, cy) => {{
+                    if (!dragging) return;
+                    const p = getPill();
+                    if (!p) return;
+                    const maxX = win.innerWidth - p.offsetWidth;
+                    const maxY = win.innerHeight - p.offsetHeight;
+                    const nx = Math.max(4, Math.min(maxX - 4, cx - ox));
+                    const ny = Math.max(4, Math.min(maxY - 4, cy - oy));
+                    p.style.left = nx + 'px';
+                    p.style.top = ny + 'px';
+                    win._jarvisPillPos = {{ left: nx + 'px', top: ny + 'px' }};
+                    syncGripPos();
                 }};
-                const pEnd = () => {{
-                    if (pDrag) {{
-                        pDrag = false;
+                const endDrag = () => {{
+                    if (dragging) {{
+                        dragging = false;
                         grip.style.cursor = 'grab';
                     }}
                 }};
 
                 grip.addEventListener('mousedown', e => {{
                     e.preventDefault();
-                    pStart(e.clientX, e.clientY);
+                    startDrag(e.clientX, e.clientY);
                 }});
-                doc.addEventListener('mousemove', e => pMove(e.clientX, e.clientY));
-                doc.addEventListener('mouseup', pEnd);
-
-                grip.addEventListener('touchstart', e => {{
-                    if (e.touches[0]) pStart(e.touches[0].clientX, e.touches[0].clientY);
-                }}, {{passive: true}});
-                doc.addEventListener('touchmove', e => {{
-                    if (e.touches[0]) pMove(e.touches[0].clientX, e.touches[0].clientY);
-                }}, {{passive: true}});
-                doc.addEventListener('touchend', pEnd);
-            }}
-
-            // 2. 하단 동그란 실시간 통화 시간 버블 (드래그 가능)
-            const old = doc.getElementById('jarvis-float-bubble');
-            const isActive = {js_active};
-            if (!isActive) {{
-                if (old) old.remove();
-                return;
-            }}
-            let box = old;
-            if (!box) {{
-                box = doc.createElement('div');
-                box.id = 'jarvis-float-bubble';
-                box.style.cssText = [
-                    'position:fixed',
-                    'bottom:84px',
-                    'right:18px',
-                    'width:84px',
-                    'height:84px',
-                    'border-radius:50%',
-                    'background:radial-gradient(circle at 30% 30%, #1d2432, #0b0c10)',
-                    'border:2px solid #34c759',
-                    'box-shadow:0 8px 22px rgba(0,0,0,0.55)',
-                    'z-index:999999',
-                    'display:flex',
-                    'flex-direction:column',
-                    'align-items:center',
-                    'justify-content:center',
-                    'color:#ffffff',
-                    'font-family:sans-serif',
-                    'cursor:grab',
-                    'user-select:none',
-                    'touch-action:none'
-                ].join(';');
-                box.innerHTML =
-                    '<div style="font-size:10px;color:#34c759;font-weight:800;letter-spacing:0.5px;">● 통화중</div>' +
-                    '<div id="jarvis-float-tm" style="font-size:17px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;">00:00</div>';
-                doc.body.appendChild(box);
-
-                let dragging = false, ox = 0, oy = 0;
-                const startDrag = (cx, cy) => {{
-                    dragging = true;
-                    const r = box.getBoundingClientRect();
-                    ox = cx - r.left;
-                    oy = cy - r.top;
-                    box.style.right = 'auto';
-                    box.style.bottom = 'auto';
-                    box.style.left = r.left + 'px';
-                    box.style.top = r.top + 'px';
-                }};
-                const moveDrag = (cx, cy) => {{
-                    if (!dragging) return;
-                    const maxX = window.parent.innerWidth - box.offsetWidth;
-                    const maxY = window.parent.innerHeight - box.offsetHeight;
-                    const nx = Math.max(4, Math.min(maxX - 4, cx - ox));
-                    const ny = Math.max(4, Math.min(maxY - 4, cy - oy));
-                    box.style.left = nx + 'px';
-                    box.style.top = ny + 'px';
-                }};
-                const endDrag = () => {{ dragging = false; }};
-
-                box.addEventListener('mousedown', e => startDrag(e.clientX, e.clientY));
                 doc.addEventListener('mousemove', e => moveDrag(e.clientX, e.clientY));
                 doc.addEventListener('mouseup', endDrag);
 
-                box.addEventListener('touchstart', e => {{
+                grip.addEventListener('touchstart', e => {{
                     if (e.touches[0]) startDrag(e.touches[0].clientX, e.touches[0].clientY);
                 }}, {{passive: true}});
                 doc.addEventListener('touchmove', e => {{
@@ -423,20 +374,41 @@ def render_call_widgets(start_ms, active):
                 }}, {{passive: true}});
                 doc.addEventListener('touchend', endDrag);
             }}
-            if (window.parent._jarvisTimerId) {{
-                clearInterval(window.parent._jarvisTimerId);
+
+            function syncGripPos() {{
+                const p = getPill();
+                if (!p || !grip) return;
+                if (win._jarvisPillPos) {{
+                    p.style.transform = 'none';
+                    p.style.left = win._jarvisPillPos.left;
+                    p.style.top = win._jarvisPillPos.top;
+                }}
+                const r = p.getBoundingClientRect();
+                grip.style.left = (r.left + r.width / 2 - 32) + 'px';
+                grip.style.top = (r.top + 1) + 'px';
             }}
-            const s = {start_ms or 0};
-            const update = () => {{
-                const el = doc.getElementById('jarvis-float-tm');
+
+            syncGripPos();
+            setTimeout(syncGripPos, 150);
+
+            if (win._jarvisTimerId) clearInterval(win._jarvisTimerId);
+            const updateTimer = () => {{
+                syncGripPos();
+                const el = doc.getElementById('jarvis-pill-status');
                 if (!el) return;
-                const d = Math.max(0, Math.floor((Date.now() - s) / 1000));
+                if (!inCall) {{
+                    el.textContent = '통화걸기';
+                    el.style.color = '#e5e5ea';
+                    return;
+                }}
+                const d = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
                 const m = String(Math.floor(d / 60)).padStart(2, '0');
                 const c = String(d % 60).padStart(2, '0');
                 el.textContent = m + ':' + c;
+                el.style.color = '#34c759';
             }};
-            update();
-            window.parent._jarvisTimerId = setInterval(update, 1000);
+            updateTimer();
+            win._jarvisTimerId = setInterval(updateTimer, 500);
         }})();
         </script>
         """,
@@ -464,7 +436,7 @@ st.session_state.setdefault("b64_audio", None)
 # [화면 1] 깔끔한 '시작하기' 첫 화면
 # ==========================================
 if not st.session_state.started:
-    render_call_widgets(0, False)
+    sync_pill_drag_and_timer(0, False, False)
     st.markdown("<br>", unsafe_allow_html=True)
     if logo is not None:
         _, cm, _ = st.columns([1.2, 1, 1.2])
@@ -487,7 +459,7 @@ if not st.session_state.started:
             st.rerun()
 
 # ==========================================
-# [화면 2] 자비스 내부 화면 (상단 '=' 드래그 통화 바 + 하단 원형 타이머)
+# [화면 2] 자비스 내부 화면 (단일 고정·드래그 통화 알약 바)
 # ==========================================
 else:
     if st.session_state.in_call and not st.session_state.call_ts:
@@ -502,10 +474,12 @@ else:
             st.session_state.b64_audio = make_audio(welcome_msg, voice_id)
             st.rerun()
     with c_mid:
+        init_txt = "00:00" if st.session_state.in_call else "통화걸기"
+        init_col = "#34c759" if st.session_state.in_call else "#e5e5ea"
         st.markdown(
-            '<div style="text-align:center;color:#e5e5ea;font-size:13px;'
-            'font-weight:bold;white-space:nowrap;line-height:1;margin-top:6px;">'
-            f'{"통화중" if st.session_state.in_call else "통화걸기"}</div>',
+            f'<div id="jarvis-pill-status" style="text-align:center;color:{init_col};'
+            'font-size:15px;font-weight:800;white-space:nowrap;line-height:1;'
+            f'margin-top:6px;font-variant-numeric:tabular-nums;">{init_txt}</div>',
             unsafe_allow_html=True,
         )
     with c_right:
@@ -517,7 +491,7 @@ else:
             st.toast("통화가 종료되었습니다.")
             st.rerun()
 
-    render_call_widgets(st.session_state.call_ts, st.session_state.in_call)
+    sync_pill_drag_and_timer(st.session_state.call_ts, st.session_state.in_call, True)
 
     st.session_state.ctrl = st.toggle(
         "📱 폰 제어권 허용 (앱·검색·전화 실행)",
