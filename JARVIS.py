@@ -2,7 +2,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from openai import OpenAI
 import edge_tts, asyncio, speech_recognition as sr
-import os, io, wave, tempfile, re, base64, urllib.parse, random
+import os, io, wave, tempfile, re, base64, urllib.parse, random, time
 from datetime import datetime
 from PIL import Image, ImageDraw
 
@@ -94,12 +94,10 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 단일 네트워크 호출로 초고속 생성 + 문장 뉘앙스에 따라 톤/속도 동적 변주
 async def _fast_tts_bytes(text, voice):
     clean = re.sub(r'[*#_~`\[\]\(\)"\']', "", text).replace("\n", " ").strip()
     if not clean:
         return b""
-    # 대답의 감정에 따라 속도와 음높이를 동적으로 선택 (1회 호출로 지연 없음)
     if "!" in clean or any(k in clean for k in ["대박", "진짜", "완전", "오,", "와,"]):
         rate = random.choice(["+12%", "+15%"])
         pitch = random.choice(["+2Hz", "+4Hz"])
@@ -127,12 +125,15 @@ def make_audio(text, voice="ko-KR-InJoonNeural"):
     except Exception:
         return None
 
+# 재생 막대기와 버튼을 완전히 숨기고 백그라운드에서 소리만 자동 재생
 def play_audio(b64):
     if b64:
+        uid = int(time.time() * 1000)
         components.html(
-            '<audio controls autoplay style="width:100%;height:38px;">'
-            f'<source src="data:audio/mp3;base64,{b64}" type="audio/mp3"></audio>',
-            height=50,
+            f'<audio id="jv_snd_{uid}" autoplay style="display:none;">'
+            f'<source src="data:audio/mp3;base64,{b64}" type="audio/mp3"></audio>'
+            f'<script>const a=document.getElementById("jv_snd_{uid}");if(a)a.play().catch(()=>{{}});</script>',
+            height=0,
         )
 
 def to_banmal(text):
