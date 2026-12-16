@@ -94,37 +94,35 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-def _pick_prosody(seg):
-    s = seg.strip()
-    if any(k in s for k in ["음...", "어...", "글쎄", "잠깐", "음,", "어,"]):
-        return "-9%", "-11Hz"
-    if s.endswith("!") or any(k in s for k in ["와", "대박", "진짜", "완전", "오!", "헐"]):
-        return random.choice(["+11%", "+14%", "+16%"]), random.choice(["-3Hz", "-4Hz"])
-    if s.endswith("?"):
-        return random.choice(["+4%", "+7%"]), random.choice(["-4Hz", "-5Hz"])
-    if len(s) <= 8:
-        return random.choice(["+8%", "+12%"]), "-6Hz"
-    return random.choice(["-2%", "+2%", "+6%", "+9%"]), random.choice(["-7Hz", "-8Hz", "-9Hz"])
+# 단일 네트워크 호출로 초고속 생성 + 문장 뉘앙스에 따라 톤/속도 동적 변주
+async def _fast_tts_bytes(text, voice):
+    clean = re.sub(r'[*#_~`\[\]\(\)"\']', "", text).replace("\n", " ").strip()
+    if not clean:
+        return b""
+    # 대답의 감정에 따라 속도와 음높이를 동적으로 선택 (1회 호출로 지연 없음)
+    if "!" in clean or any(k in clean for k in ["대박", "진짜", "완전", "오,", "와,"]):
+        rate = random.choice(["+12%", "+15%"])
+        pitch = random.choice(["+2Hz", "+4Hz"])
+    elif "?" in clean:
+        rate = random.choice(["+6%", "+9%"])
+        pitch = random.choice(["+1Hz", "+3Hz"])
+    elif any(k in clean for k in ["음...", "어...", "글쎄", "글쎄,"]):
+        rate = "-2%"
+        pitch = "-3Hz"
+    else:
+        rate = random.choice(["+4%", "+8%", "+11%"])
+        pitch = random.choice(["-2Hz", "0Hz", "+2Hz"])
 
-async def _human_tts_bytes(text, voice):
-    raw_parts = re.split(r'(?<=[.!?…])\s+|(?<=,)\s+', text.strip())
-    parts = [p.strip() for p in raw_parts if re.sub(r'[^\w가-힣]', '', p)] or [text.strip()]
     chunks = bytearray()
-    for part in parts:
-        clean = re.sub(r'[*#_~`\[\]\(\)"\']', "", part).strip()
-        if not clean:
-            continue
-        r, p = _pick_prosody(clean)
-        async for ch in edge_tts.Communicate(clean, voice, rate=r, pitch=p).stream():
-            if ch["type"] == "audio":
-                chunks.extend(ch["data"])
+    comm = edge_tts.Communicate(clean, voice, rate=rate, pitch=pitch)
+    async for ch in comm.stream():
+        if ch["type"] == "audio":
+            chunks.extend(ch["data"])
     return bytes(chunks)
 
-def make_audio(text, voice="ko-KR-HyunsuNeural"):
+def make_audio(text, voice="ko-KR-InJoonNeural"):
     try:
-        if not text or not text.strip():
-            return None
-        data = asyncio.run(_human_tts_bytes(text, voice))
+        data = asyncio.run(_fast_tts_bytes(text, voice))
         return base64.b64encode(data).decode("utf-8") if data else None
     except Exception:
         return None
@@ -163,7 +161,7 @@ def _stt_one(rec, buf):
 
 def stt_ko(audio_file):
     rec = sr.Recognizer()
-    rec.pause_threshold = 3.0
+    rec.pause_threshold = 2.5
     try:
         raw = audio_file.getvalue()
         with wave.open(io.BytesIO(raw), "rb") as wf:
@@ -268,8 +266,13 @@ def sync_pill(start_ms, in_call, visible):
         height=0,
     )
 
+VOICE_MAP = {
+    "인준 (생동감 넘치는 20대 남자)": "ko-KR-InJoonNeural",
+    "현수 (차분한 중저음 남자)": "ko-KR-HyunsuNeural",
+    "선희 (밝고 자연스러운 여자)": "ko-KR-SunHiNeural",
+}
+
 my_profile = st.secrets.get("MY_PROFILE", "").strip()
-voice_id = "ko-KR-HyunsuNeural"
 welcome_msg = "안녕하세요, 저는 성현님만의 AI비서 자비스입니다. 궁금하신게 있으신가요?"
 
 st.session_state.setdefault("started", False)
@@ -280,6 +283,7 @@ st.session_state.setdefault("action", None)
 st.session_state.setdefault("messages", [{"role": "assistant", "content": welcome_msg}])
 st.session_state.setdefault("last_audio", None)
 st.session_state.setdefault("b64_audio", None)
+st.session_state.setdefault("voice_name", "인준 (생동감 넘치는 20대 남자)")
 
 if not st.session_state.started:
     sync_pill(0, False, False)
@@ -301,6 +305,27 @@ if not st.session_state.started:
 else:
     if st.session_state.in_call and not st.session_state.call_ts:
         st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
+
+    with st.sidebar:
+        st.header("자비스 설정")
+        st.session_state.voice_name = st.selectbox(
+            "목소리 선택", list(VOICE_MAP.keys()),
+            index=list(VOICE_MAP.keys()).index(st.session_state.voice_name),
+        )
+        st.caption("제어권: " + ("ON" if st.session_state.ctrl else "OFF"))
+        st.caption("내 프로필: " + ("연결됨" if my_profile else "없음"))
+        if st.button("대화 내용 비우기", use_container_width=True):
+            st.session_state.messages = [{"role": "assistant", "content": welcome_msg}]
+            st.session_state.action = None
+            st.session_state.b64_audio = None
+            st.rerun()
+        if st.button("처음 시작 화면으로", use_container_width=True):
+            st.session_state.started = False
+            st.session_state.in_call = False
+            st.session_state.call_ts = None
+            st.rerun()
+
+    voice_id = VOICE_MAP[st.session_state.voice_name]
 
     c_left, c_mid, c_right = st.columns([1, 1, 1])
     with c_left:
@@ -330,22 +355,6 @@ else:
     sync_pill(st.session_state.call_ts, st.session_state.in_call, True)
     st.session_state.ctrl = st.toggle("📱 폰 제어권 허용 (앱·검색·전화 실행)", value=st.session_state.ctrl)
 
-    with st.sidebar:
-        st.header("자비스 설정")
-        st.caption("목소리: 인간형 리듬 변주 (현수)")
-        st.caption("제어권: " + ("ON" if st.session_state.ctrl else "OFF"))
-        st.caption("내 프로필: " + ("연결됨" if my_profile else "없음"))
-        if st.button("대화 내용 비우기", use_container_width=True):
-            st.session_state.messages = [{"role": "assistant", "content": welcome_msg}]
-            st.session_state.action = None
-            st.session_state.b64_audio = None
-            st.rerun()
-        if st.button("처음 시작 화면으로", use_container_width=True):
-            st.session_state.started = False
-            st.session_state.in_call = False
-            st.session_state.call_ts = None
-            st.rerun()
-
     if st.session_state.action and st.session_state.ctrl:
         t_act, u_act = st.session_state.action
         st.markdown(f'<div class="action-card">📲 <b>폰 제어 준비:</b> {t_act}</div>', unsafe_allow_html=True)
@@ -371,7 +380,7 @@ else:
         user_text = typed.strip()
     elif audio_val is not None and audio_val.file_id != st.session_state.last_audio:
         st.session_state.last_audio = audio_val.file_id
-        with st.spinner("음성 듣는 중..."):
+        with st.spinner("듣는 중..."):
             user_text = stt_ko(audio_val)
         if not user_text:
             st.warning("목소리가 잘 안 들렸어! 다시 말해줘!")
@@ -382,13 +391,8 @@ else:
             st.write(user_text)
 
         with st.chat_message("assistant", avatar=logo or "🤖"):
-            with st.spinner("생각하는 중..."):
+            with st.spinner("대답 중..."):
                 try:
-                    live = [m.id for m in client.models.list().data]
-                    skip = ["whisper", "guard", "tts", "orpheus", "playai", "canopylabs", "embed", "scout", "8b", "instant", "gemma", "distil", "compound"]
-                    pref = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen/qwen3-32b"]
-                    models = [m for m in pref if m in live] + [m for m in live if m not in pref and not any(k in m.lower() for k in skip)]
-
                     c_rule = (
                         "제어권 ON: 유튜브, 네이버, 지도, 전화, 문자, 음악, 날씨, 뉴스 실행 요청 시 "
                         "대답 끝에 [ACTION:종류|검색어] 붙여줘(종류: youtube,naver,map,call,sms,music,weather,news)."
@@ -398,7 +402,7 @@ else:
                     sys_p = (
                         "너는 성현님이 직접 만든 센스 넘치고 유쾌한 단짝 AI 비서 '자비스'야. "
                         "친한 베프와 전화 통화하듯 '음...', '어,', '진짜?', '그치,' 같은 자연스러운 추임새와 쉼표를 섞어 "
-                        "기계처럼 똑같은 박자로 읽히지 않는 구어체 반말로 대답해. "
+                        "짧고 생동감 넘치는 구어체 반말(2~3문장)로 대답해. "
                         "'추리', '탐정', '레이더', '촉으로는' 같은 뻔한 말투는 절대 금지. "
                         "누가 만들었냐고 물으면 성현님이 직접 코딩해서 만들었다고 자랑스럽게 대답해. "
                         f"{c_rule}\n[성현님 정보]\n{my_profile}"
@@ -409,13 +413,13 @@ else:
                         ("user", "나 지금 심심해"),
                         ("assistant", "오, 마침 잘 됐네! 나랑 끝말잇기 한 판 하든가, 아니면 내가 유튜브에서 웃긴 영상 하나 틀어줄까? 뭐 하고 놀지 골라봐!"),
                     ]
-                    msgs = [{"role": "system", "content": sys_p}] + [{"role": r, "content": c} for r, c in samples] + st.session_state.messages[-8:]
+                    msgs = [{"role": "system", "content": sys_p}] + [{"role": r, "content": c} for r, c in samples] + st.session_state.messages[-6:]
                     reply, err = None, None
-                    for mn in models[:3]:
+                    for mn in ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen/qwen3-32b"]:
                         try:
                             res = client.chat.completions.create(
                                 model=mn, messages=msgs, temperature=0.75,
-                                frequency_penalty=0.55, presence_penalty=0.45, max_tokens=1024,
+                                frequency_penalty=0.55, presence_penalty=0.45, max_tokens=512,
                             )
                             if res.choices[0].message.content:
                                 reply = res.choices[0].message.content
