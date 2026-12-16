@@ -39,7 +39,6 @@ WHITE_PHONE_URI = (
 st.markdown(
     f"""
     <style>
-    /* 첫 화면 시작하기 버튼 */
     div.stButton > button[kind="primary"] {{
         background: linear-gradient(90deg, #FF6B00, #FF2E2E) !important;
         color: #ffffff !important;
@@ -51,22 +50,24 @@ st.markdown(
         min-width: 180px !important;
     }}
 
-    /* 검은색 알약 바 (가로 1줄 + 수직·수평 정중앙 완벽 정렬) */
+    /* 검은색 알약 통화 바 (가운데 위 = 드래그 손잡이 포함) */
     div[data-testid="stHorizontalBlock"]:has(.pill-marker) {{
+        position: relative !important;
         display: flex !important;
         flex-direction: row !important;
         flex-wrap: nowrap !important;
         justify-content: space-between !important;
         align-items: center !important;
-        width: 260px !important;
-        max-width: 260px !important;
-        height: 76px !important;
-        margin: 4px auto 14px auto !important;
+        width: 264px !important;
+        max-width: 264px !important;
+        height: 82px !important;
+        margin: 6px auto 14px auto !important;
         background: #0b0c10 !important;
         border: 2px solid #2c2f3a !important;
         border-radius: 999px !important;
-        padding: 0 10px !important;
+        padding: 8px 11px 0 11px !important;
         gap: 0 !important;
+        z-index: 99990 !important;
         box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5) !important;
     }}
     div[data-testid="stHorizontalBlock"]:has(.pill-marker) > div[data-testid="stColumn"] {{
@@ -86,7 +87,6 @@ st.markdown(
         align-items: center !important;
         justify-content: center !important;
     }}
-    /* 숨겨진 마커 블록이 위쪽 높이를 차지하지 못하도록 완전히 제거 */
     div[data-testid="stElementContainer"]:has(.pill-marker),
     div[data-testid="stElementContainer"]:has(.red-btn) {{
         display: none !important;
@@ -271,14 +271,88 @@ def get_action(kind, param=""):
 def add_msg(role, content):
     st.session_state.messages.append({"role": role, "content": content})
 
-# 하단 동그란 플로팅 통화 타이머 위젯 (손가락/마우스 드래그 이동 가능)
-def render_floating_timer(start_ms, active):
+# 검은색 통화 바 상단 '=' 드래그 핸들 + 하단 동그란 타이머 위젯
+def render_call_widgets(start_ms, active):
     js_active = "true" if active else "false"
     components.html(
         f"""
         <script>
         (function() {{
             const doc = window.parent.document;
+
+            // 1. 검은색 통화 바 가운데 위에 '=' 드래그 손잡이 부착 및 이동 활성화
+            const pill = doc.querySelector('div[data-testid="stHorizontalBlock"]:has(.pill-marker)');
+            if (pill && !doc.getElementById('jarvis-pill-grip')) {{
+                const grip = doc.createElement('div');
+                grip.id = 'jarvis-pill-grip';
+                grip.textContent = '=';
+                grip.title = '꾹 눌러서 이동';
+                grip.style.cssText = [
+                    'position:absolute',
+                    'top:2px',
+                    'left:50%',
+                    'transform:translateX(-50%)',
+                    'width:56px',
+                    'height:18px',
+                    'line-height:14px',
+                    'text-align:center',
+                    'color:#98989f',
+                    'font-size:18px',
+                    'font-weight:900',
+                    'letter-spacing:1px',
+                    'cursor:grab',
+                    'user-select:none',
+                    'touch-action:none',
+                    'z-index:10'
+                ].join(';');
+                pill.appendChild(grip);
+
+                let pDrag = false, px = 0, py = 0;
+                const pStart = (cx, cy) => {{
+                    pDrag = true;
+                    grip.style.cursor = 'grabbing';
+                    const r = pill.getBoundingClientRect();
+                    px = cx - r.left;
+                    py = cy - r.top;
+                    pill.style.position = 'fixed';
+                    pill.style.margin = '0';
+                    pill.style.left = r.left + 'px';
+                    pill.style.top = r.top + 'px';
+                    pill.style.zIndex = '999998';
+                }};
+                const pMove = (cx, cy) => {{
+                    if (!pDrag) return;
+                    const maxX = window.parent.innerWidth - pill.offsetWidth;
+                    const maxY = window.parent.innerHeight - pill.offsetHeight;
+                    const nx = Math.max(4, Math.min(maxX - 4, cx - px));
+                    const ny = Math.max(4, Math.min(maxY - 4, cy - py));
+                    pill.style.left = nx + 'px';
+                    pill.style.top = ny + 'px';
+                }};
+                const pEnd = () => {{
+                    if (pDrag) {{
+                        pDrag = false;
+                        grip.style.cursor = 'grab';
+                    }}
+                }};
+
+                grip.addEventListener('mousedown', e => {{
+                    e.preventDefault();
+                    pStart(e.clientX, e.clientY);
+                }});
+                doc.addEventListener('mousemove', e => pMove(e.clientX, e.clientY));
+                doc.addEventListener('mouseup', pEnd);
+
+                grip.addEventListener('touchstart', e => {{
+                    if (e.touches[0]) pStart(e.touches[0].clientX, e.touches[0].clientY);
+                }}, {{passive: true}});
+                doc.addEventListener('touchmove', e => {{
+                    if (e.touches[0]) pMove(e.touches[0].clientX, e.touches[0].clientY);
+                }}, {{passive: true}});
+                doc.addEventListener('touchend', pEnd);
+            }}
+
+            // 2. 하단 동그란 실시간 통화 시간 버블 (드래그 가능)
             const old = doc.getElementById('jarvis-float-bubble');
             const isActive = {js_active};
             if (!isActive) {{
@@ -390,7 +464,7 @@ st.session_state.setdefault("b64_audio", None)
 # [화면 1] 깔끔한 '시작하기' 첫 화면
 # ==========================================
 if not st.session_state.started:
-    render_floating_timer(0, False)
+    render_call_widgets(0, False)
     st.markdown("<br>", unsafe_allow_html=True)
     if logo is not None:
         _, cm, _ = st.columns([1.2, 1, 1.2])
@@ -413,13 +487,11 @@ if not st.session_state.started:
             st.rerun()
 
 # ==========================================
-# [화면 2] 자비스 내부 화면 (정중앙 통화 알약 바 + 드래그 가능한 하단 원형 타이머)
+# [화면 2] 자비스 내부 화면 (상단 '=' 드래그 통화 바 + 하단 원형 타이머)
 # ==========================================
 else:
     if st.session_state.in_call and not st.session_state.call_ts:
         st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
-
-    render_floating_timer(st.session_state.call_ts, st.session_state.in_call)
 
     c_left, c_mid, c_right = st.columns([1, 1, 1])
     with c_left:
@@ -432,7 +504,7 @@ else:
     with c_mid:
         st.markdown(
             '<div style="text-align:center;color:#e5e5ea;font-size:13px;'
-            'font-weight:bold;white-space:nowrap;line-height:1;margin:0;">'
+            'font-weight:bold;white-space:nowrap;line-height:1;margin-top:6px;">'
             f'{"통화중" if st.session_state.in_call else "통화걸기"}</div>',
             unsafe_allow_html=True,
         )
@@ -444,6 +516,8 @@ else:
             st.session_state.b64_audio = None
             st.toast("통화가 종료되었습니다.")
             st.rerun()
+
+    render_call_widgets(st.session_state.call_ts, st.session_state.in_call)
 
     st.session_state.ctrl = st.toggle(
         "📱 폰 제어권 허용 (앱·검색·전화 실행)",
