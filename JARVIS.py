@@ -18,7 +18,7 @@ def get_logo():
     return None
 
 logo = get_logo()
-st.set_page_config(page_title="자비스 통화", page_icon=logo or "📞")
+st.set_page_config(page_title="자비스", page_icon=logo or "📞")
 
 components.html(
     "<script>const d=window.parent.document.documentElement;"
@@ -27,74 +27,92 @@ components.html(
     height=0,
 )
 
-# 검은색 알약 바 안에 왼쪽(초록)·오른쪽(빨강) 실제 클릭 버튼 배치 CSS
+# 갤럭시 A15에서도 위아래로 꺾이지 않는 가로 고정 캡슐 바 + 시작하기 버튼 CSS
 st.markdown(
     """
     <style>
+    /* 첫 화면 시작하기 버튼 */
+    div.stButton > button[kind="primary"] {
+        background: linear-gradient(90deg, #FF6B00, #FF2E2E) !important;
+        color: #ffffff !important;
+        border: none !important;
+        border-radius: 30px !important;
+        padding: 14px 24px !important;
+        font-size: 20px !important;
+        font-weight: bold !important;
+        min-width: 180px !important;
+    }
+
+    /* 갤럭시 A15 모바일 세로화면 강제 가로 1줄 유지 (위아래 줄바꿈 차단) */
     div[data-testid="stHorizontalBlock"]:has(.pill-marker) {
-        max-width: 290px !important;
-        height: 84px !important;
-        margin: 0 auto !important;
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        width: 260px !important;
+        max-width: 260px !important;
+        height: 78px !important;
+        margin: 6px auto 12px auto !important;
         background: #0b0c10 !important;
         border: 2px solid #2c2f3a !important;
         border-radius: 999px !important;
-        padding: 0 14px !important;
-        align-items: center !important;
-        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55) !important;
+        padding: 0 12px !important;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5) !important;
     }
-    div[data-testid="stHorizontalBlock"]:has(.end-marker) {
-        max-width: 160px !important;
-        height: 76px !important;
-        margin: 8px auto 14px auto !important;
-        background: #0b0c10 !important;
-        border: 2px solid #2c2f3a !important;
-        border-radius: 999px !important;
-        padding: 0 14px !important;
-        align-items: center !important;
-        justify-content: center !important;
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45) !important;
+    div[data-testid="stHorizontalBlock"]:has(.pill-marker) > div[data-testid="stColumn"] {
+        width: auto !important;
+        min-width: 0 !important;
+        flex: 0 0 auto !important;
     }
+
+    /* 초록색 동그란 통화 걸기 버튼 */
     div[data-testid="stColumn"]:has(.green-btn) div.stButton > button {
-        width: 60px !important;
-        height: 60px !important;
+        width: 56px !important;
+        height: 56px !important;
+        min-width: 56px !important;
         border-radius: 50% !important;
         background: #34c759 !important;
         color: #ffffff !important;
         border: none !important;
-        font-size: 24px !important;
+        font-size: 22px !important;
         padding: 0 !important;
-        margin: 0 auto !important;
+        margin: 0 !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
-        box-shadow: 0 4px 14px rgba(52, 199, 89, 0.5) !important;
+        box-shadow: 0 4px 12px rgba(52, 199, 89, 0.5) !important;
     }
+
+    /* 빨간색 동그란 통화 끊기 버튼 */
     div[data-testid="stColumn"]:has(.red-btn) div.stButton > button {
-        width: 60px !important;
-        height: 60px !important;
+        width: 56px !important;
+        height: 56px !important;
+        min-width: 56px !important;
         border-radius: 50% !important;
         background: #ff3b30 !important;
         color: #ffffff !important;
         border: none !important;
-        font-size: 24px !important;
+        font-size: 22px !important;
         padding: 0 !important;
-        margin: 0 auto !important;
+        margin: 0 !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
-        box-shadow: 0 4px 14px rgba(255, 59, 48, 0.5) !important;
+        box-shadow: 0 4px 12px rgba(255, 59, 48, 0.5) !important;
         transform: rotate(135deg);
     }
+
     [data-testid='stAudioInput']>div {
-        min-height: 76px !important;
-        border-radius: 20px !important;
+        min-height: 74px !important;
+        border-radius: 18px !important;
         border: 2px solid #34c759 !important;
-        padding: 8px 16px !important;
+        padding: 8px 14px !important;
     }
     [data-testid='stAudioInput'] button {
-        width: 54px !important;
-        height: 54px !important;
-        transform: scale(1.15);
+        width: 52px !important;
+        height: 52px !important;
+        transform: scale(1.12);
     }
     .action-card {
         background: #1b2234;
@@ -221,6 +239,7 @@ welcome_msg = (
 )
 
 st.session_state.setdefault("started", False)
+st.session_state.setdefault("in_call", False)
 st.session_state.setdefault("call_ts", None)
 st.session_state.setdefault("ctrl", True)
 st.session_state.setdefault("action", None)
@@ -229,78 +248,88 @@ st.session_state.setdefault("last_audio", None)
 st.session_state.setdefault("b64_audio", None)
 
 # ==========================================
-# [화면 1] 검정색 알약 바 안 왼쪽(초록) · 오른쪽(빨강) 실제 클릭 버튼
+# [화면 1] 이전처럼 깔끔한 '시작하기' 첫 화면
 # ==========================================
 if not st.session_state.started:
     st.markdown("<br>", unsafe_allow_html=True)
     if logo is not None:
-        _, cm, _ = st.columns([1.3, 1, 1.3])
+        _, cm, _ = st.columns([1.2, 1, 1.2])
         cm.image(logo, use_container_width=True)
 
     st.markdown(
-        '<div style="text-align:center;padding:6px 0 24px 0;">'
-        '<div style="font-size:34px;font-weight:800;">자비스</div>'
-        '<div style="font-size:15px;color:#8e8e93;margin-top:6px;">JARVIS AI 통화</div>'
-        '</div>',
+        '<div class="notranslate" translate="no" '
+        'style="text-align:center;padding:10px 0 25px 0;">'
+        '<h1>반가워요! 자비스입니다</h1>'
+        '<p style="font-size:17px;color:#888;">'
+        '궁금한 게 있으면 언제든 편하게 물어보세요!</p></div>',
         unsafe_allow_html=True,
     )
 
+    _, bm, _ = st.columns([0.5, 2.5, 0.5])
+    with bm:
+        if st.button("시작하기", type="primary", use_container_width=True):
+            st.session_state.started = True
+            st.session_state.in_call = False
+            st.rerun()
+
+# ==========================================
+# [화면 2] 자비스 내부 화면 (상단 통화 걸기/끊기 캡슐 바 + 실시간 타이머)
+# ==========================================
+else:
+    # 통화 중일 때만 상단 실시간 타이머 표시
+    if st.session_state.in_call:
+        if not st.session_state.call_ts:
+            st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
+        components.html(
+            f"""
+            <div style="background:#0b0c10;border:2px solid #2c2f3a;border-radius:22px;
+            padding:12px;text-align:center;font-family:sans-serif;">
+                <div style="font-size:18px;font-weight:700;color:#fff;">자비스 통화 중</div>
+                <div id="tm" style="font-size:24px;font-weight:600;color:#34c759;letter-spacing:1.5px;">00:00</div>
+            </div>
+            <script>
+                const s = {st.session_state.call_ts};
+                function tick() {{
+                    const d = Math.max(0, Math.floor((Date.now() - s) / 1000));
+                    const m = String(Math.floor(d / 60)).padStart(2, '0');
+                    const c = String(d % 60).padStart(2, '0');
+                    const el = document.getElementById('tm');
+                    if (el) el.textContent = m + ':' + c;
+                }}
+                tick(); setInterval(tick, 1000);
+            </script>
+            """,
+            height=90,
+        )
+    else:
+        st.markdown(
+            '<div style="text-align:center;font-size:14px;color:#34c759;font-weight:bold;margin-bottom:2px;">'
+            '📞 자비스에게 통화 걸기 (초록 버튼)</div>',
+            unsafe_allow_html=True,
+        )
+
+    # 갤럭시 A15에서도 무조건 한 줄 가로로 고정되는 검은색 알약 통화 바
     c_left, c_mid, c_right = st.columns([1, 1, 1])
     with c_left:
         st.markdown('<span class="pill-marker green-btn"></span>', unsafe_allow_html=True)
-        if st.button("📞", key="btn_accept"):
-            st.session_state.started = True
+        if st.button("📞", key="btn_call_start"):
+            st.session_state.in_call = True
             st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
             st.session_state.b64_audio = make_audio(welcome_msg, voice_id)
             st.rerun()
     with c_mid:
         st.markdown(
-            '<div style="text-align:center;color:#666;font-size:16px;letter-spacing:4px;">•••</div>',
+            '<div style="text-align:center;color:#777;font-size:13px;font-weight:bold;">'
+            f'{"통화중" if st.session_state.in_call else "통화걸기"}</div>',
             unsafe_allow_html=True,
         )
     with c_right:
         st.markdown('<span class="red-btn"></span>', unsafe_allow_html=True)
-        if st.button("📞", key="btn_decline"):
-            st.toast("통화를 거절했습니다.")
-
-# ==========================================
-# [화면 2] 실시간 타이머 + 검정색 알약 안 빨간 수화기 끊기 화면
-# ==========================================
-else:
-    if not st.session_state.call_ts:
-        st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
-
-    components.html(
-        f"""
-        <div style="font-family:sans-serif;">
-            <div style="background:#0b0c10;border:2px solid #2c2f3a;border-radius:26px;
-            padding:18px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,0.45);">
-                <div style="font-size:24px;font-weight:700;color:#fff;margin-bottom:4px;">자비스</div>
-                <div id="tm" style="font-size:28px;font-weight:600;color:#34c759;letter-spacing:1.5px;">00:00</div>
-            </div>
-        </div>
-        <script>
-            const s = {st.session_state.call_ts};
-            function tick() {{
-                const d = Math.max(0, Math.floor((Date.now() - s) / 1000));
-                const m = String(Math.floor(d / 60)).padStart(2, '0');
-                const c = String(d % 60).padStart(2, '0');
-                const el = document.getElementById('tm');
-                if (el) el.textContent = m + ':' + c;
-            }}
-            tick(); setInterval(tick, 1000);
-        </script>
-        """,
-        height=115,
-    )
-
-    _, end_col, _ = st.columns([0.1, 1, 0.1])
-    with end_col:
-        st.markdown('<span class="end-marker red-btn"></span>', unsafe_allow_html=True)
-        if st.button("📞", key="btn_hangup"):
-            st.session_state.started = False
+        if st.button("📞", key="btn_call_end"):
+            st.session_state.in_call = False
             st.session_state.call_ts = None
             st.session_state.b64_audio = None
+            st.toast("통화가 종료되었습니다.")
             st.rerun()
 
     st.session_state.ctrl = st.toggle(
@@ -317,6 +346,11 @@ else:
             st.session_state.messages = [{"role": "assistant", "content": welcome_msg}]
             st.session_state.action = None
             st.session_state.b64_audio = None
+            st.rerun()
+        if st.button("처음 시작 화면으로", use_container_width=True):
+            st.session_state.started = False
+            st.session_state.in_call = False
+            st.session_state.call_ts = None
             st.rerun()
 
     if st.session_state.action and st.session_state.ctrl:
@@ -397,7 +431,7 @@ else:
                         )
 
                     sys_p = (
-                        "너는 성현님과 통화 중인 단짝 AI 비서 자비스야. "
+                        "너는 성현님과 실시간 전화 통화 중인 단짝 AI 비서 자비스야. "
                         "자연스러운 한국어 반말로 대답하고 외계어는 쓰지 마. "
                         "모르는 걸 물어봐도 탐정처럼 재미있게 추측해서 대답해. "
                         "누가 만들었냐고 물으면 성현님이 직접 만들었다고 대답해. "
