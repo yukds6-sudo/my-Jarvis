@@ -27,12 +27,21 @@ components.html(
     height=0,
 )
 
-# 갤럭시 A15에서도 위아래로 꺾이지 않는 가로 고정 캡슐 바 + 시작하기 버튼 CSS
+# 순수 하얀색 수화기 SVG 데이터 URI (어떤 기기에서도 100% 하얀색 출력)
+WHITE_PHONE_URI = (
+    "url(\"data:image/svg+xml;utf8,"
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff'>"
+    "<path d='M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24"
+    "c1.12.37 2.33.57 3.58.57a1 1 0 011 1V20a1 1 0 01-1 1C10.07 21 3 13.93 3 5"
+    "a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.25 1.01l-2.2 2.2z'/>"
+    "</svg>\")"
+)
+
 st.markdown(
-    """
+    f"""
     <style>
     /* 첫 화면 시작하기 버튼 */
-    div.stButton > button[kind="primary"] {
+    div.stButton > button[kind="primary"] {{
         background: linear-gradient(90deg, #FF6B00, #FF2E2E) !important;
         color: #ffffff !important;
         border: none !important;
@@ -41,86 +50,98 @@ st.markdown(
         font-size: 20px !important;
         font-weight: bold !important;
         min-width: 180px !important;
-    }
+    }}
 
-    /* 갤럭시 A15 모바일 세로화면 강제 가로 1줄 유지 (위아래 줄바꿈 차단) */
-    div[data-testid="stHorizontalBlock"]:has(.pill-marker) {
+    /* 갤럭시 A15 세로화면 강제 가로 1줄 알약 바 */
+    div[data-testid="stHorizontalBlock"]:has(.pill-marker) {{
         display: flex !important;
         flex-direction: row !important;
         flex-wrap: nowrap !important;
         justify-content: space-between !important;
         align-items: center !important;
-        width: 260px !important;
-        max-width: 260px !important;
+        width: 264px !important;
+        max-width: 264px !important;
         height: 78px !important;
         margin: 6px auto 12px auto !important;
         background: #0b0c10 !important;
         border: 2px solid #2c2f3a !important;
         border-radius: 999px !important;
-        padding: 0 12px !important;
+        padding: 0 11px !important;
         box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5) !important;
-    }
-    div[data-testid="stHorizontalBlock"]:has(.pill-marker) > div[data-testid="stColumn"] {
+    }}
+    div[data-testid="stHorizontalBlock"]:has(.pill-marker) > div[data-testid="stColumn"] {{
         width: auto !important;
         min-width: 0 !important;
         flex: 0 0 auto !important;
-    }
-
-    /* 초록색 동그란 통화 걸기 버튼 */
-    div[data-testid="stColumn"]:has(.green-btn) div.stButton > button {
-        width: 56px !important;
-        height: 56px !important;
-        min-width: 56px !important;
-        border-radius: 50% !important;
-        background: #34c759 !important;
-        color: #ffffff !important;
-        border: none !important;
-        font-size: 22px !important;
-        padding: 0 !important;
-        margin: 0 !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
+    }}
+    /* 마커 span이 차지하는 여백 완전 제거 (정중앙 오차 0px) */
+    div[data-testid="stColumn"]:has(.pill-marker) div[data-testid="stMarkdownContainer"],
+    div[data-testid="stColumn"]:has(.red-btn) div[data-testid="stMarkdownContainer"] {{
+        display: none !important;
+    }}
+
+    /* 초록색 동그란 버튼 + 정중앙 하얀색 수화기 */
+    div[data-testid="stColumn"]:has(.green-btn) div.stButton > button {{
+        width: 56px !important;
+        height: 56px !important;
+        min-width: 56px !important;
+        min-height: 56px !important;
+        border-radius: 50% !important;
+        background-color: #34c759 !important;
+        background-image: {WHITE_PHONE_URI} !important;
+        background-repeat: no-repeat !important;
+        background-position: center center !important;
+        background-size: 26px 26px !important;
+        color: transparent !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        line-height: 0 !important;
         box-shadow: 0 4px 12px rgba(52, 199, 89, 0.5) !important;
-    }
+    }}
 
-    /* 빨간색 동그란 통화 끊기 버튼 */
-    div[data-testid="stColumn"]:has(.red-btn) div.stButton > button {
+    /* 빨간색 동그란 버튼 + 정중앙 하얀색 수화기 */
+    div[data-testid="stColumn"]:has(.red-btn) div.stButton > button {{
         width: 56px !important;
         height: 56px !important;
         min-width: 56px !important;
+        min-height: 56px !important;
         border-radius: 50% !important;
-        background: #ff3b30 !important;
-        color: #ffffff !important;
+        background-color: #ff3b30 !important;
+        background-image: {WHITE_PHONE_URI} !important;
+        background-repeat: no-repeat !important;
+        background-position: center center !important;
+        background-size: 26px 26px !important;
+        color: transparent !important;
         border: none !important;
-        font-size: 22px !important;
         padding: 0 !important;
         margin: 0 !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
+        line-height: 0 !important;
         box-shadow: 0 4px 12px rgba(255, 59, 48, 0.5) !important;
         transform: rotate(135deg);
-    }
+    }}
 
-    [data-testid='stAudioInput']>div {
+    [data-testid='stAudioInput']>div {{
         min-height: 74px !important;
         border-radius: 18px !important;
         border: 2px solid #34c759 !important;
         padding: 8px 14px !important;
-    }
-    [data-testid='stAudioInput'] button {
+    }}
+    [data-testid='stAudioInput'] button {{
         width: 52px !important;
         height: 52px !important;
         transform: scale(1.12);
-    }
-    .action-card {
+    }}
+    .action-card {{
         background: #1b2234;
         border-left: 4px solid #3498db;
         padding: 12px 16px;
         border-radius: 12px;
         margin: 10px 0;
-    }
+    }}
     </style>
     """,
     unsafe_allow_html=True,
@@ -248,7 +269,7 @@ st.session_state.setdefault("last_audio", None)
 st.session_state.setdefault("b64_audio", None)
 
 # ==========================================
-# [화면 1] 이전처럼 깔끔한 '시작하기' 첫 화면
+# [화면 1] 깔끔한 '시작하기' 첫 화면
 # ==========================================
 if not st.session_state.started:
     st.markdown("<br>", unsafe_allow_html=True)
@@ -273,10 +294,9 @@ if not st.session_state.started:
             st.rerun()
 
 # ==========================================
-# [화면 2] 자비스 내부 화면 (상단 통화 걸기/끊기 캡슐 바 + 실시간 타이머)
+# [화면 2] 자비스 내부 화면 (하얀 수화기 정중앙 캡슐 통화 바 + 타이머)
 # ==========================================
 else:
-    # 통화 중일 때만 상단 실시간 타이머 표시
     if st.session_state.in_call:
         if not st.session_state.call_ts:
             st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
@@ -304,28 +324,27 @@ else:
     else:
         st.markdown(
             '<div style="text-align:center;font-size:14px;color:#34c759;font-weight:bold;margin-bottom:2px;">'
-            '📞 자비스에게 통화 걸기 (초록 버튼)</div>',
+            '자비스에게 통화 걸기 (초록 버튼)</div>',
             unsafe_allow_html=True,
         )
 
-    # 갤럭시 A15에서도 무조건 한 줄 가로로 고정되는 검은색 알약 통화 바
     c_left, c_mid, c_right = st.columns([1, 1, 1])
     with c_left:
         st.markdown('<span class="pill-marker green-btn"></span>', unsafe_allow_html=True)
-        if st.button("📞", key="btn_call_start"):
+        if st.button(" ", key="btn_call_start"):
             st.session_state.in_call = True
             st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
             st.session_state.b64_audio = make_audio(welcome_msg, voice_id)
             st.rerun()
     with c_mid:
         st.markdown(
-            '<div style="text-align:center;color:#777;font-size:13px;font-weight:bold;">'
+            '<div style="text-align:center;color:#999;font-size:13px;font-weight:bold;white-space:nowrap;">'
             f'{"통화중" if st.session_state.in_call else "통화걸기"}</div>',
             unsafe_allow_html=True,
         )
     with c_right:
         st.markdown('<span class="red-btn"></span>', unsafe_allow_html=True)
-        if st.button("📞", key="btn_call_end"):
+        if st.button(" ", key="btn_call_end"):
             st.session_state.in_call = False
             st.session_state.call_ts = None
             st.session_state.b64_audio = None
