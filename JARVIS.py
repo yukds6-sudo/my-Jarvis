@@ -27,7 +27,6 @@ components.html(
     height=0,
 )
 
-# 순수 하얀색 수화기 SVG 데이터 URI (어떤 기기에서도 100% 하얀색 출력)
 WHITE_PHONE_URI = (
     "url(\"data:image/svg+xml;utf8,"
     "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff'>"
@@ -52,21 +51,22 @@ st.markdown(
         min-width: 180px !important;
     }}
 
-    /* 갤럭시 A15 세로화면 강제 가로 1줄 알약 바 */
+    /* 검은색 알약 바 (가로 1줄 + 수직·수평 정중앙 완벽 정렬) */
     div[data-testid="stHorizontalBlock"]:has(.pill-marker) {{
         display: flex !important;
         flex-direction: row !important;
         flex-wrap: nowrap !important;
         justify-content: space-between !important;
         align-items: center !important;
-        width: 264px !important;
-        max-width: 264px !important;
-        height: 78px !important;
-        margin: 6px auto 12px auto !important;
+        width: 260px !important;
+        max-width: 260px !important;
+        height: 76px !important;
+        margin: 4px auto 14px auto !important;
         background: #0b0c10 !important;
         border: 2px solid #2c2f3a !important;
         border-radius: 999px !important;
-        padding: 0 11px !important;
+        padding: 0 10px !important;
+        gap: 0 !important;
         box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5) !important;
     }}
     div[data-testid="stHorizontalBlock"]:has(.pill-marker) > div[data-testid="stColumn"] {{
@@ -74,27 +74,47 @@ st.markdown(
         min-width: 0 !important;
         flex: 0 0 auto !important;
         display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        height: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }}
+    div[data-testid="stHorizontalBlock"]:has(.pill-marker) div[data-testid="stVerticalBlock"] {{
+        gap: 0 !important;
         align-items: center !important;
         justify-content: center !important;
     }}
-    /* 마커 span이 차지하는 여백 완전 제거 (정중앙 오차 0px) */
-    div[data-testid="stColumn"]:has(.pill-marker) div[data-testid="stMarkdownContainer"],
-    div[data-testid="stColumn"]:has(.red-btn) div[data-testid="stMarkdownContainer"] {{
+    /* 숨겨진 마커 블록이 위쪽 높이를 차지하지 못하도록 완전히 제거 */
+    div[data-testid="stElementContainer"]:has(.pill-marker),
+    div[data-testid="stElementContainer"]:has(.red-btn) {{
         display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }}
+    div[data-testid="stHorizontalBlock"]:has(.pill-marker) div.stButton {{
+        margin: 0 !important;
+        padding: 0 !important;
+        line-height: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
     }}
 
-    /* 초록색 동그란 버튼 + 정중앙 하얀색 수화기 */
+    /* 초록색 원형 버튼 + 정중앙 하얀 수화기 */
     div[data-testid="stColumn"]:has(.green-btn) div.stButton > button {{
-        width: 56px !important;
-        height: 56px !important;
-        min-width: 56px !important;
-        min-height: 56px !important;
+        width: 54px !important;
+        height: 54px !important;
+        min-width: 54px !important;
+        min-height: 54px !important;
         border-radius: 50% !important;
         background-color: #34c759 !important;
         background-image: {WHITE_PHONE_URI} !important;
         background-repeat: no-repeat !important;
         background-position: center center !important;
-        background-size: 26px 26px !important;
+        background-size: 25px 25px !important;
         color: transparent !important;
         border: none !important;
         padding: 0 !important;
@@ -103,18 +123,18 @@ st.markdown(
         box-shadow: 0 4px 12px rgba(52, 199, 89, 0.5) !important;
     }}
 
-    /* 빨간색 동그란 버튼 + 정중앙 하얀색 수화기 */
+    /* 빨간색 원형 버튼 + 정중앙 하얀 수화기 */
     div[data-testid="stColumn"]:has(.red-btn) div.stButton > button {{
-        width: 56px !important;
-        height: 56px !important;
-        min-width: 56px !important;
-        min-height: 56px !important;
+        width: 54px !important;
+        height: 54px !important;
+        min-width: 54px !important;
+        min-height: 54px !important;
         border-radius: 50% !important;
         background-color: #ff3b30 !important;
         background-image: {WHITE_PHONE_URI} !important;
         background-repeat: no-repeat !important;
         background-position: center center !important;
-        background-size: 26px 26px !important;
+        background-size: 25px 25px !important;
         color: transparent !important;
         border: none !important;
         padding: 0 !important;
@@ -251,6 +271,104 @@ def get_action(kind, param=""):
 def add_msg(role, content):
     st.session_state.messages.append({"role": role, "content": content})
 
+# 하단 동그란 플로팅 통화 타이머 위젯 (손가락/마우스 드래그 이동 가능)
+def render_floating_timer(start_ms, active):
+    js_active = "true" if active else "false"
+    components.html(
+        f"""
+        <script>
+        (function() {{
+            const doc = window.parent.document;
+            const old = doc.getElementById('jarvis-float-bubble');
+            const isActive = {js_active};
+            if (!isActive) {{
+                if (old) old.remove();
+                return;
+            }}
+            let box = old;
+            if (!box) {{
+                box = doc.createElement('div');
+                box.id = 'jarvis-float-bubble';
+                box.style.cssText = [
+                    'position:fixed',
+                    'bottom:84px',
+                    'right:18px',
+                    'width:84px',
+                    'height:84px',
+                    'border-radius:50%',
+                    'background:radial-gradient(circle at 30% 30%, #1d2432, #0b0c10)',
+                    'border:2px solid #34c759',
+                    'box-shadow:0 8px 22px rgba(0,0,0,0.55)',
+                    'z-index:999999',
+                    'display:flex',
+                    'flex-direction:column',
+                    'align-items:center',
+                    'justify-content:center',
+                    'color:#ffffff',
+                    'font-family:sans-serif',
+                    'cursor:grab',
+                    'user-select:none',
+                    'touch-action:none'
+                ].join(';');
+                box.innerHTML =
+                    '<div style="font-size:10px;color:#34c759;font-weight:800;letter-spacing:0.5px;">● 통화중</div>' +
+                    '<div id="jarvis-float-tm" style="font-size:17px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;">00:00</div>';
+                doc.body.appendChild(box);
+
+                let dragging = false, ox = 0, oy = 0;
+                const startDrag = (cx, cy) => {{
+                    dragging = true;
+                    const r = box.getBoundingClientRect();
+                    ox = cx - r.left;
+                    oy = cy - r.top;
+                    box.style.right = 'auto';
+                    box.style.bottom = 'auto';
+                    box.style.left = r.left + 'px';
+                    box.style.top = r.top + 'px';
+                }};
+                const moveDrag = (cx, cy) => {{
+                    if (!dragging) return;
+                    const maxX = window.parent.innerWidth - box.offsetWidth;
+                    const maxY = window.parent.innerHeight - box.offsetHeight;
+                    const nx = Math.max(4, Math.min(maxX - 4, cx - ox));
+                    const ny = Math.max(4, Math.min(maxY - 4, cy - oy));
+                    box.style.left = nx + 'px';
+                    box.style.top = ny + 'px';
+                }};
+                const endDrag = () => {{ dragging = false; }};
+
+                box.addEventListener('mousedown', e => startDrag(e.clientX, e.clientY));
+                doc.addEventListener('mousemove', e => moveDrag(e.clientX, e.clientY));
+                doc.addEventListener('mouseup', endDrag);
+
+                box.addEventListener('touchstart', e => {{
+                    if (e.touches[0]) startDrag(e.touches[0].clientX, e.touches[0].clientY);
+                }}, {{passive: true}});
+                doc.addEventListener('touchmove', e => {{
+                    if (e.touches[0]) moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+                }}, {{passive: true}});
+                doc.addEventListener('touchend', endDrag);
+            }}
+            if (window.parent._jarvisTimerId) {{
+                clearInterval(window.parent._jarvisTimerId);
+            }}
+            const s = {start_ms or 0};
+            const update = () => {{
+                const el = doc.getElementById('jarvis-float-tm');
+                if (!el) return;
+                const d = Math.max(0, Math.floor((Date.now() - s) / 1000));
+                const m = String(Math.floor(d / 60)).padStart(2, '0');
+                const c = String(d % 60).padStart(2, '0');
+                el.textContent = m + ':' + c;
+            }};
+            update();
+            window.parent._jarvisTimerId = setInterval(update, 1000);
+        }})();
+        </script>
+        """,
+        height=0,
+    )
+
 my_profile = st.secrets.get("MY_PROFILE", "").strip()
 voice_id = "ko-KR-HyunsuNeural"
 welcome_msg = (
@@ -272,6 +390,7 @@ st.session_state.setdefault("b64_audio", None)
 # [화면 1] 깔끔한 '시작하기' 첫 화면
 # ==========================================
 if not st.session_state.started:
+    render_floating_timer(0, False)
     st.markdown("<br>", unsafe_allow_html=True)
     if logo is not None:
         _, cm, _ = st.columns([1.2, 1, 1.2])
@@ -294,39 +413,13 @@ if not st.session_state.started:
             st.rerun()
 
 # ==========================================
-# [화면 2] 자비스 내부 화면 (하얀 수화기 정중앙 캡슐 통화 바 + 타이머)
+# [화면 2] 자비스 내부 화면 (정중앙 통화 알약 바 + 드래그 가능한 하단 원형 타이머)
 # ==========================================
 else:
-    if st.session_state.in_call:
-        if not st.session_state.call_ts:
-            st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
-        components.html(
-            f"""
-            <div style="background:#0b0c10;border:2px solid #2c2f3a;border-radius:22px;
-            padding:12px;text-align:center;font-family:sans-serif;">
-                <div style="font-size:18px;font-weight:700;color:#fff;">자비스 통화 중</div>
-                <div id="tm" style="font-size:24px;font-weight:600;color:#34c759;letter-spacing:1.5px;">00:00</div>
-            </div>
-            <script>
-                const s = {st.session_state.call_ts};
-                function tick() {{
-                    const d = Math.max(0, Math.floor((Date.now() - s) / 1000));
-                    const m = String(Math.floor(d / 60)).padStart(2, '0');
-                    const c = String(d % 60).padStart(2, '0');
-                    const el = document.getElementById('tm');
-                    if (el) el.textContent = m + ':' + c;
-                }}
-                tick(); setInterval(tick, 1000);
-            </script>
-            """,
-            height=90,
-        )
-    else:
-        st.markdown(
-            '<div style="text-align:center;font-size:14px;color:#34c759;font-weight:bold;margin-bottom:2px;">'
-            '자비스에게 통화 걸기 (초록 버튼)</div>',
-            unsafe_allow_html=True,
-        )
+    if st.session_state.in_call and not st.session_state.call_ts:
+        st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
+
+    render_floating_timer(st.session_state.call_ts, st.session_state.in_call)
 
     c_left, c_mid, c_right = st.columns([1, 1, 1])
     with c_left:
@@ -338,7 +431,8 @@ else:
             st.rerun()
     with c_mid:
         st.markdown(
-            '<div style="text-align:center;color:#999;font-size:13px;font-weight:bold;white-space:nowrap;">'
+            '<div style="text-align:center;color:#e5e5ea;font-size:13px;'
+            'font-weight:bold;white-space:nowrap;line-height:1;margin:0;">'
             f'{"통화중" if st.session_state.in_call else "통화걸기"}</div>',
             unsafe_allow_html=True,
         )
