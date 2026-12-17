@@ -2,7 +2,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from openai import OpenAI
 import edge_tts, asyncio, speech_recognition as sr
-import os, io, wave, tempfile, re, base64, urllib.parse, random, time
+import os, io, tempfile, re, base64, urllib.parse, random, time
 from datetime import datetime
 from PIL import Image, ImageDraw
 
@@ -83,26 +83,15 @@ st.markdown(
         color: transparent !important; border: none !important; padding: 0 !important; margin: 0 !important;
         transform: rotate(135deg);
     }}
-
-    /* 질문 입력창(마이크 + 텍스트 입력)을 화면 제일 아래 바닥에 고정 */
     div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .bottom-dock-marker) {{
-        position: fixed !important;
-        bottom: 0 !important;
-        left: 50% !important;
-        transform: translateX(-50%) !important;
-        width: 100% !important;
-        max-width: 730px !important;
+        position: fixed !important; bottom: 0 !important; left: 50% !important;
+        transform: translateX(-50%) !important; width: 100% !important; max-width: 730px !important;
         background: var(--background-color, #ffffff) !important;
         border-top: 1px solid rgba(128, 128, 128, 0.25) !important;
-        padding: 8px 16px 12px 16px !important;
-        z-index: 99990 !important;
-        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08) !important;
-        gap: 6px !important;
+        padding: 8px 16px 12px 16px !important; z-index: 99990 !important;
+        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08) !important; gap: 6px !important;
     }}
-    div[data-testid="stElementContainer"]:has(.bottom-dock-marker) {{
-        display: none !important;
-    }}
-
+    div[data-testid="stElementContainer"]:has(.bottom-dock-marker) {{ display: none !important; }}
     [data-testid='stAudioInput']>div {{
         min-height: 62px !important; border-radius: 16px !important;
         border: 2px solid #34c759 !important; padding: 6px 12px !important;
@@ -123,16 +112,16 @@ async def _fast_tts_bytes(text, voice):
         return b""
     if "!" in clean or any(k in clean for k in ["대박", "진짜", "완전", "오,", "와,"]):
         rate = random.choice(["+12%", "+15%"])
-        pitch = random.choice(["+2Hz", "+4Hz"])
+        pitch = random.choice(["+1Hz", "+3Hz"])
     elif "?" in clean:
         rate = random.choice(["+6%", "+9%"])
-        pitch = random.choice(["+1Hz", "+3Hz"])
+        pitch = random.choice(["0Hz", "+2Hz"])
     elif any(k in clean for k in ["음...", "어...", "글쎄", "글쎄,"]):
         rate = "-2%"
         pitch = "-3Hz"
     else:
         rate = random.choice(["+4%", "+8%", "+11%"])
-        pitch = random.choice(["-2Hz", "0Hz", "+2Hz"])
+        pitch = random.choice(["-2Hz", "0Hz", "+1Hz"])
 
     chunks = bytearray()
     comm = edge_tts.Communicate(clean, voice, rate=rate, pitch=pitch)
@@ -175,36 +164,18 @@ def to_banmal(text):
         text = text.replace(a, b)
     return text
 
-def _stt_one(rec, buf):
-    try:
-        with sr.AudioFile(buf) as src:
-            return rec.recognize_google(rec.record(src), language="ko-KR")
-    except Exception:
-        return ""
-
+# 12초 분할 및 2.5초 대기를 제거해 마침표 뒤 3초 멈춤 버그 없이 한 번에 즉시 인식
 def stt_ko(audio_file):
     rec = sr.Recognizer()
-    rec.pause_threshold = 2.5
+    rec.pause_threshold = 0.8
     try:
         raw = audio_file.getvalue()
-        with wave.open(io.BytesIO(raw), "rb") as wf:
-            ch, sw, fr, tot = wf.getnchannels(), wf.getsampwidth(), wf.getframerate(), wf.getnframes()
-            step = int(fr * 12)
-            out_txt = []
-            for pos in range(0, tot, step):
-                wf.setpos(pos)
-                buf = io.BytesIO()
-                with wave.open(buf, "wb") as o:
-                    o.setnchannels(ch); o.setsampwidth(sw); o.setframerate(fr)
-                    o.writeframes(wf.readframes(step))
-                buf.seek(0)
-                t = _stt_one(rec, buf)
-                if t:
-                    out_txt.append(t)
-        return " ".join(out_txt).strip() or None
+        with sr.AudioFile(io.BytesIO(raw)) as src:
+            audio_data = rec.record(src)
+        txt = rec.recognize_google(audio_data, language="ko-KR")
+        return txt.strip() if txt else None
     except Exception:
-        audio_file.seek(0)
-        return _stt_one(rec, audio_file) or None
+        return None
 
 def get_action(kind, param=""):
     q = urllib.parse.quote(param)
@@ -307,13 +278,12 @@ def sync_pill(start_ms, in_call, visible):
     )
 
 VOICE_MAP = {
-    "인준 (생동감 넘치는 20대 남자)": "ko-KR-InJoonNeural",
-    "현수 (차분한 중저음 남자)": "ko-KR-HyunsuNeural",
-    "선희 (밝고 자연스러운 여자)": "ko-KR-SunHiNeural",
+    "남자 (활기찬 목소리)": "ko-KR-InJoonNeural",
+    "남자 (중저음 목소리)": "ko-KR-HyunsuNeural",
 }
 
 my_profile = st.secrets.get("MY_PROFILE", "").strip()
-welcome_msg = "안녕하세요, 저는 성현님만의 AI비서 자비스입니다. 궁금하신게 있으신가요?"
+welcome_msg = "반가워요!"
 
 st.session_state.setdefault("started", False)
 st.session_state.setdefault("in_call", False)
@@ -323,8 +293,9 @@ st.session_state.setdefault("action", None)
 st.session_state.setdefault("messages", [{"role": "assistant", "content": welcome_msg}])
 st.session_state.setdefault("last_audio", None)
 st.session_state.setdefault("b64_audio", None)
-st.session_state.setdefault("voice_name", "인준 (생동감 넘치는 20대 남자)")
+st.session_state.setdefault("voice_name", "남자 (활기찬 목소리)")
 
+# [화면 1] '반가워요!'만 표시되는 시작 화면
 if not st.session_state.started:
     sync_pill(0, False, False)
     st.markdown("<br>", unsafe_allow_html=True)
@@ -333,8 +304,7 @@ if not st.session_state.started:
         cm.image(logo, use_container_width=True)
     st.markdown(
         '<div class="notranslate" translate="no" style="text-align:center;padding:10px 0 25px 0;">'
-        '<h1>반가워요! 자비스입니다</h1>'
-        '<p style="font-size:17px;color:#888;">궁금한 게 있으면 언제든 편하게 물어보세요!</p></div>',
+        '<h1>반가워요!</h1></div>',
         unsafe_allow_html=True,
     )
     if st.button("시작하기", type="primary", use_container_width=True):
@@ -349,7 +319,7 @@ else:
     with st.sidebar:
         st.header("자비스 설정")
         st.session_state.voice_name = st.selectbox(
-            "목소리 선택", list(VOICE_MAP.keys()),
+            "목소리", list(VOICE_MAP.keys()),
             index=list(VOICE_MAP.keys()).index(st.session_state.voice_name),
         )
         st.caption("제어권: " + ("ON" if st.session_state.ctrl else "OFF"))
@@ -410,7 +380,6 @@ else:
             with st.chat_message(m["role"], avatar=av):
                 st.write(m["content"])
 
-    # 화면 제일 아래 바닥에 고정되는 질문 입력 도크
     bottom_dock = st.container()
     with bottom_dock:
         st.markdown('<span class="bottom-dock-marker"></span>', unsafe_allow_html=True)
