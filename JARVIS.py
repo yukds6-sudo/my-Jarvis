@@ -6,6 +6,26 @@ import os, io, re, base64, urllib.parse, random, time, json, urllib.request
 from datetime import datetime, timezone, timedelta
 from PIL import Image, ImageDraw
 
+CHAT_HISTORY_FILE = "chat_history.json"
+
+def load_chat_history(default_msg):
+    if os.path.exists(CHAT_HISTORY_FILE):
+        try:
+            with open(CHAT_HISTORY_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, list) and len(data) > 0:
+                return data
+        except Exception:
+            pass
+    return [{"role": "assistant", "content": default_msg}]
+
+def save_chat_history(messages):
+    try:
+        with open(CHAT_HISTORY_FILE, "w", encoding="utf-8") as f:
+            json.dump(messages[-50:], f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
 def get_logo():
     for f in ["logo.jpg", "logo.png", "logo.jpeg"]:
         if os.path.exists(f):
@@ -231,6 +251,7 @@ def get_action(kind, param=""):
 
 def add_msg(role, content):
     st.session_state.messages.append({"role": role, "content": content})
+    save_chat_history(st.session_state.messages)
 
 def get_groq_models(client):
     if st.session_state.get("live_models"):
@@ -315,6 +336,7 @@ def sync_pill(start_ms, in_call, visible):
 VOICE_MAP = {
     "남자 (활기찬 목소리)": "ko-KR-InJoonNeural",
     "남자 (중저음 목소리)": "ko-KR-HyunsuNeural",
+    "여자 (다정한 목소리)": "ko-KR-SunHiNeural",
 }
 
 SPEAKER_RULES = {
@@ -325,6 +347,15 @@ SPEAKER_RULES = {
     "작은형 (작은형님 - 친근한 존댓말)": "지금 대화 상대는 성현님의 '작은형'이야. 절대 반말하지 말고, 예의를 지키면서도 친근하고 밝은 존댓말로 '작은형님'이라고 호칭하며 대답해.",
 }
 
+# 2번 기능: 대화 상대별 기본 목소리 자동 매칭
+SPEAKER_VOICE_MAP = {
+    "나 (성현 - 반말 모드)": "남자 (활기찬 목소리)",
+    "엄마 (어머님 - 다정한 존댓말)": "여자 (다정한 목소리)",
+    "아빠 (아버님 - 든든한 존댓말)": "남자 (중저음 목소리)",
+    "큰형 (큰형님 - 정중한 존댓말)": "남자 (중저음 목소리)",
+    "작은형 (작은형님 - 친근한 존댓말)": "남자 (중저음 목소리)",
+}
+
 my_profile = st.secrets.get("MY_PROFILE", "").strip()
 welcome_msg = "반가워요!"
 
@@ -333,11 +364,13 @@ st.session_state.setdefault("in_call", False)
 st.session_state.setdefault("call_ts", None)
 st.session_state.setdefault("ctrl", True)
 st.session_state.setdefault("action", None)
-st.session_state.setdefault("messages", [{"role": "assistant", "content": welcome_msg}])
+# 1번 기능: 앱 시작 시 저장된 대화 내용 불러오기
+st.session_state.setdefault("messages", load_chat_history(welcome_msg))
 st.session_state.setdefault("last_audio", None)
 st.session_state.setdefault("b64_audio", None)
-st.session_state.setdefault("voice_name", "남자 (활기찬 목소리)")
 st.session_state.setdefault("speaker_name", "나 (성현 - 반말 모드)")
+st.session_state.setdefault("prev_speaker", "나 (성현 - 반말 모드)")
+st.session_state.setdefault("voice_name", SPEAKER_VOICE_MAP["나 (성현 - 반말 모드)"])
 
 if not st.session_state.started:
     sync_pill(0, False, False)
@@ -356,13 +389,29 @@ else:
 
     with st.sidebar:
         st.header("자비스 설정")
-        st.session_state.speaker_name = st.selectbox("지금 대화하는 사람", list(SPEAKER_RULES.keys()), index=list(SPEAKER_RULES.keys()).index(st.session_state.speaker_name))
-        st.session_state.voice_name = st.selectbox("목소리", list(VOICE_MAP.keys()), index=list(VOICE_MAP.keys()).index(st.session_state.voice_name))
+        selected_speaker = st.selectbox(
+            "지금 대화하는 사람",
+            list(SPEAKER_RULES.keys()),
+            index=list(SPEAKER_RULES.keys()).index(st.session_state.speaker_name),
+        )
+        # 대화 상대가 바뀌면 목소리 자동 변경
+        if selected_speaker != st.session_state.prev_speaker:
+            st.session_state.speaker_name = selected_speaker
+            st.session_state.prev_speaker = selected_speaker
+            st.session_state.voice_name = SPEAKER_VOICE_MAP[selected_speaker]
+            st.rerun()
+
+        st.session_state.voice_name = st.selectbox(
+            "목소리 (자동 연동·수동 변경 가능)",
+            list(VOICE_MAP.keys()),
+            index=list(VOICE_MAP.keys()).index(st.session_state.voice_name),
+        )
         st.caption("현재 날씨: " + get_real_weather())
         st.caption("제어권: " + ("ON" if st.session_state.ctrl else "OFF"))
         st.caption("내 프로필: " + ("연결됨" if my_profile else "없음"))
         if st.button("대화 내용 비우기", use_container_width=True):
             st.session_state.messages = [{"role": "assistant", "content": welcome_msg}]
+            save_chat_history(st.session_state.messages)
             st.session_state.action = None
             st.session_state.b64_audio = None
             st.rerun()
