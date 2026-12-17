@@ -99,7 +99,7 @@ st.markdown(
     [data-testid='stAudioInput'] button {{ width: 46px !important; height: 46px !important; transform: scale(1.08); }}
     .action-card {{
         background: #1b2234; border-left: 4px solid #3498db;
-        padding: 12px 16px; border-radius: 12px; margin: 10px 0;
+        padding: 12px 16px; border-radius: 12px; margin: 10px 0; color: #ffffff;
     }}
     </style>
     """,
@@ -111,17 +111,13 @@ async def _fast_tts_bytes(text, voice):
     if not clean:
         return b""
     if "!" in clean or any(k in clean for k in ["대박", "진짜", "완전", "오,", "와,"]):
-        rate = random.choice(["+12%", "+15%"])
-        pitch = random.choice(["+1Hz", "+3Hz"])
+        rate, pitch = random.choice(["+12%", "+15%"]), random.choice(["+1Hz", "+3Hz"])
     elif "?" in clean:
-        rate = random.choice(["+6%", "+9%"])
-        pitch = random.choice(["0Hz", "+2Hz"])
+        rate, pitch = random.choice(["+6%", "+9%"]), random.choice(["0Hz", "+2Hz"])
     elif any(k in clean for k in ["음...", "어...", "글쎄", "글쎄,"]):
-        rate = "-2%"
-        pitch = "-3Hz"
+        rate, pitch = "-2%", "-3Hz"
     else:
-        rate = random.choice(["+4%", "+8%", "+11%"])
-        pitch = random.choice(["-2Hz", "0Hz", "+1Hz"])
+        rate, pitch = random.choice(["+4%", "+8%", "+11%"]), random.choice(["-2Hz", "0Hz", "+1Hz"])
 
     chunks = bytearray()
     comm = edge_tts.Communicate(clean, voice, rate=rate, pitch=pitch)
@@ -164,7 +160,6 @@ def to_banmal(text):
         text = text.replace(a, b)
     return text
 
-# 12초 분할 및 2.5초 대기를 제거해 마침표 뒤 3초 멈춤 버그 없이 한 번에 즉시 인식
 def stt_ko(audio_file):
     rec = sr.Recognizer()
     rec.pause_threshold = 0.8
@@ -295,7 +290,6 @@ st.session_state.setdefault("last_audio", None)
 st.session_state.setdefault("b64_audio", None)
 st.session_state.setdefault("voice_name", "남자 (활기찬 목소리)")
 
-# [화면 1] '반가워요!'만 표시되는 시작 화면
 if not st.session_state.started:
     sync_pill(0, False, False)
     st.markdown("<br>", unsafe_allow_html=True)
@@ -369,7 +363,6 @@ else:
         t_act, u_act = st.session_state.action
         st.markdown(f'<div class="action-card">📲 <b>폰 제어 준비:</b> {t_act}</div>', unsafe_allow_html=True)
         st.link_button(f"🚀 [{t_act}] 바로 실행하기", u_act, use_container_width=True)
-        components.html(f"<script>window.open('{u_act}', '_blank');</script>", height=0)
 
     client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=st.secrets["GROQ_API_KEY"])
 
@@ -435,10 +428,9 @@ else:
                         for mn in models[:3]:
                             try:
                                 res = client.chat.completions.create(
-                                    model=mn, messages=msgs, temperature=0.75,
-                                    frequency_penalty=0.55, presence_penalty=0.45, max_tokens=512,
+                                    model=mn, messages=msgs, temperature=0.7, max_tokens=512,
                                 )
-                                if res.choices[0].message.content:
+                                if res.choices and res.choices[0].message.content:
                                     reply = res.choices[0].message.content
                                     break
                             except Exception as e:
@@ -447,6 +439,8 @@ else:
                         if reply:
                             am = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
                             clean = to_banmal(re.sub(r"\[ACTION:.*?\]", "", reply).strip())
+                            if not clean:
+                                clean = "음... 방금 무슨 말 하려다 깜빡했네. 한 번만 다시 말해줄래?"
                             st.session_state.action = get_action(am.group(1).lower(), am.group(2).strip()) if (am and st.session_state.ctrl) else None
                             st.write(clean)
                             add_msg("assistant", clean)
@@ -454,8 +448,12 @@ else:
                             if st.session_state.action:
                                 st.rerun()
                         else:
-                            st.error(f"오류: {err}")
+                            err_msg = f"앗, 대답을 가져오지 못했어! 오류 내용: {err}"
+                            st.error(err_msg)
+                            add_msg("assistant", err_msg)
                     except Exception as e:
-                        st.error(f"오류: {e}")
+                        err_msg = f"오류가 생겼어: {e}"
+                        st.error(err_msg)
+                        add_msg("assistant", err_msg)
 
     play_audio(st.session_state.b64_audio)
