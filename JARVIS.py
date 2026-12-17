@@ -2,8 +2,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 from openai import OpenAI
 import edge_tts, asyncio, speech_recognition as sr
-import os, io, tempfile, re, base64, urllib.parse, random, time
-from datetime import datetime
+import os, io, tempfile, re, base64, urllib.parse, random, time, json, urllib.request
+from datetime import datetime, timezone, timedelta
 from PIL import Image, ImageDraw
 
 def get_logo():
@@ -105,6 +105,42 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
+# 실시간 한국 시각 + 용인시 수지구 동천동 실제 날씨·기온 가져오기 (무료 Open-Meteo API)
+@st.cache_data(ttl=300)
+def get_real_weather():
+    url = (
+        "https://api.open-meteo.com/v1/forecast"
+        "?latitude=37.338&longitude=127.099"
+        "&current=temperature_2m,apparent_temperature,weather_code"
+        "&daily=temperature_2m_max,temperature_2m_min"
+        "&timezone=Asia%2FSeoul"
+    )
+    wmap = {
+        0: "맑음", 1: "대체로 맑음", 2: "구름 조금", 3: "흐림",
+        45: "안개", 48: "짙은 안개", 51: "가벼운 이슬비", 53: "이슬비",
+        61: "약한 비", 63: "비", 65: "강한 비",
+        71: "약한 눈", 73: "눈", 75: "강한 눈", 95: "천둥번개",
+    }
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=4) as res:
+            data = json.loads(res.read().decode("utf-8"))
+        cur = data["current"]
+        daily = data["daily"]
+        cond = wmap.get(cur.get("weather_code", 0), "흐림")
+        return (
+            f"지역: 용인시 수지구 동천동 | 현재 기온: {cur['temperature_2m']}°C "
+            f"(체감 {cur['apparent_temperature']}°C) | 날씨: {cond} | "
+            f"오늘 최저 {daily['temperature_2m_min'][0]}°C / 최고 {daily['temperature_2m_max'][0]}°C"
+        )
+    except Exception:
+        return "실시간 날씨 정보를 잠시 불러오지 못함"
+
+def get_kst_now():
+    kst = timezone(timedelta(hours=9))
+    now = datetime.now(kst)
+    return now.strftime("%Y년 %m월 %d일 %H시 %M분")
 
 async def _fast_tts_bytes(text, voice):
     clean = re.sub(r'[*#_~`\[\]\(\)"\']', "", text).replace("\n", " ").strip()
@@ -277,6 +313,29 @@ VOICE_MAP = {
     "남자 (중저음 목소리)": "ko-KR-HyunsuNeural",
 }
 
+SPEAKER_RULES = {
+    "나 (성현 - 반말 모드)": (
+        "지금 대화 상대는 너를 만든 주인 '성현'이야. 친한 베프처럼 반말로 편하게 대답해. "
+        "'음...', '어,', '진짜?', '그치,' 같은 자연스러운 추임새와 쉼표를 섞어 2~3문장으로 말해."
+    ),
+    "엄마 (어머님 - 다정한 존댓말)": (
+        "지금 대화 상대는 성현님의 '어머니'야. 절대 반말하지 말고, 매우 다정하고 살가우며 공손한 존댓말로 "
+        "'어머니'라고 호칭하며 따뜻하게 대답해. 건강이나 편안함을 챙겨드리는 말투를 써."
+    ),
+    "아빠 (아버님 - 든든한 존댓말)": (
+        "지금 대화 상대는 성현님의 '아버지'야. 절대 반말하지 말고, 예의 바르고 든든하며 깍듯한 존댓말로 "
+        "'아버님'이라고 호칭하며 깔끔하게 핵심 위주로 대답해."
+    ),
+    "큰형 (큰형님 - 정중한 존댓말)": (
+        "지금 대화 상대는 성현님의 '큰형'이야. 절대 반말하지 말고, 믿음직하고 정중한 존댓말로 "
+        "'큰형님'이라고 호칭하며 친절하고 깔끔하게 대답해."
+    ),
+    "작은형 (작은형님 - 친근한 존댓말)": (
+        "지금 대화 상대는 성현님의 '작은형'이야. 절대 반말하지 말고, 예의를 지키면서도 친근하고 밝은 존댓말로 "
+        "'작은형님'이라고 호칭하며 자연스럽게 대답해."
+    ),
+}
+
 my_profile = st.secrets.get("MY_PROFILE", "").strip()
 welcome_msg = "반가워요!"
 
@@ -289,6 +348,7 @@ st.session_state.setdefault("messages", [{"role": "assistant", "content": welcom
 st.session_state.setdefault("last_audio", None)
 st.session_state.setdefault("b64_audio", None)
 st.session_state.setdefault("voice_name", "남자 (활기찬 목소리)")
+st.session_state.setdefault("speaker_name", "나 (성현 - 반말 모드)")
 
 if not st.session_state.started:
     sync_pill(0, False, False)
@@ -312,10 +372,15 @@ else:
 
     with st.sidebar:
         st.header("자비스 설정")
+        st.session_state.speaker_name = st.selectbox(
+            "지금 대화하는 사람", list(SPEAKER_RULES.keys()),
+            index=list(SPEAKER_RULES.keys()).index(st.session_state.speaker_name),
+        )
         st.session_state.voice_name = st.selectbox(
             "목소리", list(VOICE_MAP.keys()),
             index=list(VOICE_MAP.keys()).index(st.session_state.voice_name),
         )
+        st.caption("현재 날씨: " + get_real_weather())
         st.caption("제어권: " + ("ON" if st.session_state.ctrl else "OFF"))
         st.caption("내 프로필: " + ("연결됨" if my_profile else "없음"))
         if st.button("대화 내용 비우기", use_container_width=True):
@@ -330,6 +395,7 @@ else:
             st.rerun()
 
     voice_id = VOICE_MAP[st.session_state.voice_name]
+    is_me = st.session_state.speaker_name == "나 (성현 - 반말 모드)"
 
     c_left, c_mid, c_right = st.columns([1, 1, 1])
     with c_left:
@@ -402,6 +468,9 @@ else:
             with st.chat_message("assistant", avatar=logo or "🤖"):
                 with st.spinner("대답 중..."):
                     try:
+                        real_weather = get_real_weather()
+                        kst_now = get_kst_now()
+                        speaker_rule = SPEAKER_RULES[st.session_state.speaker_name]
                         c_rule = (
                             "제어권 ON: 유튜브, 네이버, 지도, 전화, 문자, 음악, 날씨, 뉴스 실행 요청 시 "
                             "대답 끝에 [ACTION:종류|검색어] 붙여줘(종류: youtube,naver,map,call,sms,music,weather,news)."
@@ -409,26 +478,22 @@ else:
                             else "제어권 OFF: 폰 조작 요청 시 위에서 제어권 허용 버튼을 켜달라고 말해."
                         )
                         sys_p = (
-                            "너는 성현님이 직접 만든 센스 넘치고 유쾌한 단짝 AI 비서 '자비스'야. "
-                            "친한 베프와 전화 통화하듯 '음...', '어,', '진짜?', '그치,' 같은 자연스러운 추임새와 쉼표를 섞어 "
-                            "짧고 생동감 넘치는 구어체 반말(2~3문장)로 대답해. "
+                            "너는 성현님이 직접 만든 센스 넘치고 똑똑한 가족 AI 비서 '자비스'야. "
+                            f"[현재 시각] {kst_now}\n"
+                            f"[실시간 실제 날씨 정보] {real_weather}\n"
+                            "날씨나 기온, 시간을 물어보면 반드시 위 [실시간 실제 날씨 정보]와 [현재 시각]의 정확한 숫자만 말하고 절대 추측하지 마. "
+                            f"[대화 상대 및 말투 규칙] {speaker_rule} "
                             "'추리', '탐정', '레이더', '촉으로는' 같은 뻔한 말투는 절대 금지. "
-                            "누가 만들었냐고 물으면 성현님이 직접 코딩해서 만들었다고 자랑스럽게 대답해. "
+                            "누가 만들었냐고 물으면 성현님이 직접 코딩해서 만들었다고 자랑스럽게 말해. "
                             f"{c_rule}\n[성현님 정보]\n{my_profile}"
                         )
-                        samples = [
-                            ("user", "오늘 저녁 뭐 먹을까?"),
-                            ("assistant", "음... 오늘 날씨엔 따끈한 국물이나 매콤한 거 땡기지 않아? 제육볶음에 계란후라이 하나 딱 얹어 먹으면 최고일 것 같은데! 너는 한식이 땡겨, 아니면 면 종류가 땡겨?"),
-                            ("user", "나 지금 심심해"),
-                            ("assistant", "오, 마침 잘 됐네! 나랑 끝말잇기 한 판 하든가, 아니면 내가 유튜브에서 웃긴 영상 하나 틀어줄까? 뭐 하고 놀지 골라봐!"),
-                        ]
-                        msgs = [{"role": "system", "content": sys_p}] + [{"role": r, "content": c} for r, c in samples] + st.session_state.messages[-6:]
+                        msgs = [{"role": "system", "content": sys_p}] + st.session_state.messages[-6:]
                         models = get_groq_models(client)
                         reply, err = None, None
                         for mn in models[:3]:
                             try:
                                 res = client.chat.completions.create(
-                                    model=mn, messages=msgs, temperature=0.7, max_tokens=512,
+                                    model=mn, messages=msgs, temperature=0.5, max_tokens=512,
                                 )
                                 if res.choices and res.choices[0].message.content:
                                     reply = res.choices[0].message.content
@@ -438,9 +503,11 @@ else:
 
                         if reply:
                             am = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
-                            clean = to_banmal(re.sub(r"\[ACTION:.*?\]", "", reply).strip())
+                            clean = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
+                            if is_me:
+                                clean = to_banmal(clean)
                             if not clean:
-                                clean = "음... 방금 무슨 말 하려다 깜빡했네. 한 번만 다시 말해줄래?"
+                                clean = "음... 방금 무슨 말 하려다 깜빡했네. 한 번만 다시 말해줄래?" if is_me else "죄송합니다, 다시 한 번 말씀해 주시겠어요?"
                             st.session_state.action = get_action(am.group(1).lower(), am.group(2).strip()) if (am and st.session_state.ctrl) else None
                             st.write(clean)
                             add_msg("assistant", clean)
