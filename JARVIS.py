@@ -1,8 +1,8 @@
 import streamlit as st
 import streamlit.components.v1 as components
 from openai import OpenAI
-import edge_tts, asyncio, speech_recognition as sr
-import os, io, re, base64, urllib.parse, random, time, json, urllib.request
+import speech_recognition as sr
+import os, io, re, urllib.parse, time, json, urllib.request
 from datetime import datetime, timezone, timedelta
 from PIL import Image, ImageDraw
 
@@ -172,40 +172,41 @@ def get_real_weather():
 def get_kst_now():
     return datetime.now(timezone(timedelta(hours=9))).strftime("%Y년 %m월 %d일 %H시 %M분")
 
-async def _fast_tts_bytes(text, voice):
-    clean = re.sub(r'[*#_~`\[\]\(\)"\']', "", text).replace("\n", " ").strip()
-    if not clean:
-        return b""
-    if "!" in clean or any(k in clean for k in ["대박", "진짜", "완전", "오,", "와,"]):
-        rate, pitch = random.choice(["+12%", "+15%"]), random.choice(["+1Hz", "+3Hz"])
-    elif "?" in clean:
-        rate, pitch = random.choice(["+6%", "+9%"]), random.choice(["0Hz", "+2Hz"])
-    elif any(k in clean for k in ["음...", "어...", "글쎄", "글쎄,"]):
-        rate, pitch = "-2%", "-3Hz"
-    else:
-        rate, pitch = random.choice(["+4%", "+8%", "+11%"]), random.choice(["-2Hz", "0Hz", "+1Hz"])
-    chunks = bytearray()
-    async for ch in edge_tts.Communicate(clean, voice, rate=rate, pitch=pitch).stream():
-        if ch["type"] == "audio":
-            chunks.extend(ch["data"])
-    return bytes(chunks)
-
+# 초고속 브라우저 내장 TTS (대기 시간 0초)
 def make_audio(text, voice="ko-KR-InJoonNeural"):
-    try:
-        data = asyncio.run(_fast_tts_bytes(text, voice))
-        return base64.b64encode(data).decode("utf-8") if data else None
-    except Exception:
-        return None
+    clean = re.sub(r'[*#_~`\[\]\(\)"\']', "", text).replace("\n", " ").strip()
+    return clean if clean else None
 
-def play_audio(b64):
-    if b64:
-        uid = int(time.time() * 1000)
-        components.html(
-            f'<audio id="jv_snd_{uid}" autoplay style="display:none;">'
-            f'<source src="data:audio/mp3;base64,{b64}" type="audio/mp3"></audio>'
-            f'<script>const a=document.getElementById("jv_snd_{uid}");if(a)a.play().catch(()=>{{}});</script>',
-            height=0,
-        )
+def play_audio(tts_text):
+    if not tts_text:
+        return
+    safe_txt = json.dumps(tts_text, ensure_ascii=False)
+    is_female = "여자" in st.session_state.get("voice_name", "")
+    is_low = "중저음" in st.session_state.get("voice_name", "")
+    pitch = "1.15" if is_female else ("0.85" if is_low else "1.0")
+    rate = "1.06"
+    components.html(
+        f"""
+        <script>
+        (function() {{
+            const synth = window.parent.speechSynthesis;
+            if (!synth) return;
+            synth.cancel();
+            const u = new SpeechSynthesisUtterance({safe_txt});
+            u.lang = 'ko-KR';
+            u.pitch = {pitch};
+            u.rate = {rate};
+            const voices = synth.getVoices();
+            const ko = voices.filter(v => v.lang && v.lang.includes('ko'));
+            if (ko.length > 0) {{
+                u.voice = ko[0];
+            }}
+            synth.speak(u);
+        }})();
+        </script>
+        """,
+        height=0,
+    )
 
 def to_banmal(text):
     pairs = [
@@ -340,12 +341,12 @@ VOICE_MAP = {
 }
 
 SPEAKER_RULES = {
-    "나 (성현 - 반말 모드)": "지금 대화 상대는 너를 만든 주인 '성현'이야. 친한 베프처럼 반말로 편하게 대답해. 추임새와 쉼표를 섞어 2~3문장으로 말해.",
-    "친구 (편한 반말 모드)": "지금 대화 상대는 성현님의 친한 '친구'야. 친근하고 유쾌한 반말로 편하게 장난도 치면서 대답해. 추임새와 쉼표를 섞어 2~3문장으로 말해.",
-    "엄마 (어머님 - 다정한 존댓말)": "지금 대화 상대는 성현님의 '어머니'야. 절대 반말하지 말고, 매우 다정하고 공손한 존댓말로 '어머니'라고 호칭하며 따뜻하게 대답해.",
-    "아빠 (아버님 - 든든한 존댓말)": "지금 대화 상대는 성현님의 '아버지'야. 절대 반말하지 말고, 예의 바르고 든든한 존댓말로 '아버님'이라고 호칭하며 깔끔하게 대답해.",
-    "큰형 (큰형님 - 정중한 존댓말)": "지금 대화 상대는 성현님의 '큰형'이야. 절대 반말하지 말고, 믿음직하고 정중한 존댓말로 '큰형님'이라고 호칭하며 친절하게 대답해.",
-    "작은형 (작은형님 - 친근한 존댓말)": "지금 대화 상대는 성현님의 '작은형'이야. 절대 반말하지 말고, 예의를 지키면서도 친근하고 밝은 존댓말로 '작은형님'이라고 호칭하며 대답해.",
+    "나 (성현 - 반말 모드)": "지금 대화 상대는 너를 만든 주인 '성현'이야. 친한 베프처럼 반말로 편하게 대답해. 반드시 핵심만 짧고 자연스럽게 1~2문장으로 말해.",
+    "친구 (편한 반말 모드)": "지금 대화 상대는 성현님의 친한 '친구'야. 친근하고 유쾌한 반말로 편하게 대답해. 반드시 핵심만 짧고 자연스럽게 1~2문장으로 말해.",
+    "엄마 (어머님 - 다정한 존댓말)": "지금 대화 상대는 성현님의 '어머니'야. 절대 반말하지 말고, 매우 다정하고 공손한 존댓말로 '어머니'라고 호칭하며 핵심만 짧게 1~2문장으로 대답해.",
+    "아빠 (아버님 - 든든한 존댓말)": "지금 대화 상대는 성현님의 '아버지'야. 절대 반말하지 말고, 예의 바르고 든든한 존댓말로 '아버님'이라고 호칭하며 핵심만 짧게 1~2문장으로 대답해.",
+    "큰형 (큰형님 - 정중한 존댓말)": "지금 대화 상대는 성현님의 '큰형'이야. 절대 반말하지 말고, 믿음직하고 정중한 존댓말로 '큰형님'이라고 호칭하며 핵심만 짧게 1~2문장으로 대답해.",
+    "작은형 (작은형님 - 친근한 존댓말)": "지금 대화 상대는 성현님의 '작은형'이야. 절대 반말하지 말고, 예의를 지키면서도 친근한 존댓말로 '작은형님'이라고 호칭하며 핵심만 짧게 1~2문장으로 대답해.",
 }
 
 SPEAKER_VOICE_MAP = {
@@ -523,7 +524,7 @@ else:
                     for mn in ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] + get_groq_models(client)[:2]:
                         try:
                             res = client.chat.completions.create(
-                                model=mn, messages=msgs, temperature=0.5, max_tokens=512, timeout=15
+                                model=mn, messages=msgs, temperature=0.5, max_tokens=256, timeout=15
                             )
                             if res.choices and res.choices[0].message.content:
                                 reply = res.choices[0].message.content
@@ -553,3 +554,4 @@ else:
                     add_msg("assistant", err_msg)
 
     play_audio(st.session_state.b64_audio)
+    
