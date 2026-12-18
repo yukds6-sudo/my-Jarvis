@@ -504,14 +504,19 @@ else:
                         if st.session_state.ctrl
                         else "제어권 OFF: 폰 조작 요청 시 위에서 제어권 허용 버튼을 켜달라고 말해."
                     )
+                    profile_block = (
+                        f"[지금 대화하는 주인(성현님) 정보]\n{my_profile}"
+                        if st.session_state.speaker_name == "나 (성현 - 반말 모드)"
+                        else f"[주의: 지금 대화 상대는 성현님이 아니라 '{st.session_state.speaker_name}'입니다. 아래 정보는 성현님(제작자)에 대한 참고일 뿐, 절대 지금 대화 상대를 성현님으로 착각하지 마세요!]\n{my_profile}"
+                    )
                     sys_p = (
                         f"너는 성현님이 직접 만든 똑똑한 가족 AI 비서 '자비스'야. "
                         f"[현재 시각] {kst_now}\n[실시간 실제 날씨 정보] {real_weather}\n"
                         f"날씨나 기온, 시간을 물어보면 반드시 위 정확한 숫자만 말해. "
-                        f"[대화 상대 및 말투 규칙] {speaker_rule} "
+                        f"[최우선 규칙 - 지금 대화 상대 및 말투] {speaker_rule} "
                         f"'추리', '탐정', '레이더', '촉으로는' 같은 뻔한 말투는 금지. "
                         f"누가 만들었냐고 물으면 성현님이 직접 코딩해서 만들었다고 말해. "
-                        f"{c_rule}\n[성현님 정보]\n{my_profile}"
+                        f"{c_rule}\n{profile_block}"
                     )
                     msgs = [{"role": "system", "content": sys_p}] + st.session_state.messages[-6:]
                     reply, err = None, None
