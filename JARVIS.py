@@ -476,7 +476,13 @@ else:
             typed = c1.text_input("입력", placeholder="말하거나 명령 내리기", label_visibility="collapsed")
             sent = c2.form_submit_button("전송", use_container_width=True)
 
-    user_text = None
+  user_text = None
     if sent and typed.strip():
         user_text = typed.strip()
     elif audio_val is not None and audio_val.file_id != st.session_state.last_audio:
+        st.session_state.last_audio = audio_val.file_id
+        with chat_box:
+            with st.spinner("듣는 중..."):
+                user_text = stt_ko(audio_val)
+            if not user_text:
+                st.warning("목소리가 잘 안 들렸어! 다시 말해줘!")
