@@ -341,15 +341,16 @@ VOICE_MAP = {
 
 SPEAKER_RULES = {
     "나 (성현 - 반말 모드)": "지금 대화 상대는 너를 만든 주인 '성현'이야. 친한 베프처럼 반말로 편하게 대답해. 추임새와 쉼표를 섞어 2~3문장으로 말해.",
+    "친구 (편한 반말 모드)": "지금 대화 상대는 성현님의 친한 '친구'야. 친근하고 유쾌한 반말로 편하게 장난도 치면서 대답해. 추임새와 쉼표를 섞어 2~3문장으로 말해.",
     "엄마 (어머님 - 다정한 존댓말)": "지금 대화 상대는 성현님의 '어머니'야. 절대 반말하지 말고, 매우 다정하고 공손한 존댓말로 '어머니'라고 호칭하며 따뜻하게 대답해.",
     "아빠 (아버님 - 든든한 존댓말)": "지금 대화 상대는 성현님의 '아버지'야. 절대 반말하지 말고, 예의 바르고 든든한 존댓말로 '아버님'이라고 호칭하며 깔끔하게 대답해.",
     "큰형 (큰형님 - 정중한 존댓말)": "지금 대화 상대는 성현님의 '큰형'이야. 절대 반말하지 말고, 믿음직하고 정중한 존댓말로 '큰형님'이라고 호칭하며 친절하게 대답해.",
     "작은형 (작은형님 - 친근한 존댓말)": "지금 대화 상대는 성현님의 '작은형'이야. 절대 반말하지 말고, 예의를 지키면서도 친근하고 밝은 존댓말로 '작은형님'이라고 호칭하며 대답해.",
 }
 
-# 2번 기능: 대화 상대별 기본 목소리 자동 매칭
 SPEAKER_VOICE_MAP = {
     "나 (성현 - 반말 모드)": "남자 (활기찬 목소리)",
+    "친구 (편한 반말 모드)": "남자 (활기찬 목소리)",
     "엄마 (어머님 - 다정한 존댓말)": "여자 (다정한 목소리)",
     "아빠 (아버님 - 든든한 존댓말)": "남자 (중저음 목소리)",
     "큰형 (큰형님 - 정중한 존댓말)": "남자 (중저음 목소리)",
@@ -364,7 +365,6 @@ st.session_state.setdefault("in_call", False)
 st.session_state.setdefault("call_ts", None)
 st.session_state.setdefault("ctrl", True)
 st.session_state.setdefault("action", None)
-# 1번 기능: 앱 시작 시 저장된 대화 내용 불러오기
 st.session_state.setdefault("messages", load_chat_history(welcome_msg))
 st.session_state.setdefault("last_audio", None)
 st.session_state.setdefault("b64_audio", None)
@@ -394,11 +394,16 @@ else:
             list(SPEAKER_RULES.keys()),
             index=list(SPEAKER_RULES.keys()).index(st.session_state.speaker_name),
         )
-        # 대화 상대가 바뀌면 목소리 자동 변경
+        # 다른 사람으로 전환 시 목소리 변경 + 대화 기록 즉시 초기화
         if selected_speaker != st.session_state.prev_speaker:
             st.session_state.speaker_name = selected_speaker
             st.session_state.prev_speaker = selected_speaker
             st.session_state.voice_name = SPEAKER_VOICE_MAP[selected_speaker]
+            st.session_state.messages = [{"role": "assistant", "content": welcome_msg}]
+            save_chat_history(st.session_state.messages)
+            st.session_state.action = None
+            st.session_state.b64_audio = None
+            st.session_state.last_audio = None
             st.rerun()
 
         st.session_state.voice_name = st.selectbox(
@@ -422,7 +427,7 @@ else:
             st.rerun()
 
     voice_id = VOICE_MAP[st.session_state.voice_name]
-    is_me = st.session_state.speaker_name == "나 (성현 - 반말 모드)"
+    is_banmal = st.session_state.speaker_name in ("나 (성현 - 반말 모드)", "친구 (편한 반말 모드)")
 
     c_left, c_mid, c_right = st.columns([1, 1, 1])
     with c_left:
@@ -475,69 +480,3 @@ else:
     if sent and typed.strip():
         user_text = typed.strip()
     elif audio_val is not None and audio_val.file_id != st.session_state.last_audio:
-        st.session_state.last_audio = audio_val.file_id
-        with chat_box:
-            with st.spinner("듣는 중..."):
-                user_text = stt_ko(audio_val)
-            if not user_text:
-                st.warning("목소리가 잘 안 들렸어! 다시 말해줘!")
-
-    if user_text:
-        add_msg("user", user_text)
-        with chat_box:
-            with st.chat_message("user", avatar="🧑"):
-                st.write(user_text)
-            with st.chat_message("assistant", avatar=logo or "🤖"):
-                with st.spinner("대답 중..."):
-                    try:
-                        real_weather = get_real_weather()
-                        kst_now = get_kst_now()
-                        speaker_rule = SPEAKER_RULES[st.session_state.speaker_name]
-                        c_rule = (
-                            "제어권 ON: 유튜브, 네이버, 지도, 전화, 문자, 음악, 날씨, 뉴스 실행 요청 시 "
-                            "대답 끝에 [ACTION:종류|검색어] 붙여줘(종류: youtube,naver,map,call,sms,music,weather,news)."
-                            if st.session_state.ctrl
-                            else "제어권 OFF: 폰 조작 요청 시 위에서 제어권 허용 버튼을 켜달라고 말해."
-                        )
-                        sys_p = (
-                            f"너는 성현님이 직접 만든 똑똑한 가족 AI 비서 '자비스'야. "
-                            f"[현재 시각] {kst_now}\n[실시간 실제 날씨 정보] {real_weather}\n"
-                            f"날씨나 기온, 시간을 물어보면 반드시 위 정확한 숫자만 말해. "
-                            f"[대화 상대 및 말투 규칙] {speaker_rule} "
-                            f"'추리', '탐정', '레이더', '촉으로는' 같은 뻔한 말투는 금지. "
-                            f"누가 만들었냐고 물으면 성현님이 직접 코딩해서 만들었다고 말해. "
-                            f"{c_rule}\n[성현님 정보]\n{my_profile}"
-                        )
-                        msgs = [{"role": "system", "content": sys_p}] + st.session_state.messages[-6:]
-                        reply, err = None, None
-                        for mn in get_groq_models(client)[:3]:
-                            try:
-                                res = client.chat.completions.create(model=mn, messages=msgs, temperature=0.5, max_tokens=512)
-                                if res.choices and res.choices[0].message.content:
-                                    reply = res.choices[0].message.content
-                                    break
-                            except Exception as e:
-                                err = e
-                        if reply:
-                            am = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
-                            clean = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
-                            if is_me:
-                                clean = to_banmal(clean)
-                            if not clean:
-                                clean = "음... 다시 한 번 말해줄래?" if is_me else "죄송합니다, 다시 말씀해 주시겠어요?"
-                            st.session_state.action = get_action(am.group(1).lower(), am.group(2).strip()) if (am and st.session_state.ctrl) else None
-                            st.write(clean)
-                            add_msg("assistant", clean)
-                            st.session_state.b64_audio = make_audio(clean, voice_id)
-                            if st.session_state.action:
-                                st.rerun()
-                        else:
-                            err_msg = f"앗, 대답을 가져오지 못했어! 오류 내용: {err}"
-                            st.error(err_msg)
-                            add_msg("assistant", err_msg)
-                    except Exception as e:
-                        err_msg = f"오류가 생겼어: {e}"
-                        st.error(err_msg)
-                        add_msg("assistant", err_msg)
-
-    play_audio(st.session_state.b64_audio)
