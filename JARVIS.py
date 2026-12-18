@@ -172,7 +172,7 @@ def get_real_weather():
 def get_kst_now():
     return datetime.now(timezone(timedelta(hours=9))).strftime("%Y년 %m월 %d일 %H시 %M분")
 
-# 초고속 브라우저 내장 TTS (대기 시간 0초)
+# 초고속 브라우저 내장 TTS (남자/여자 자동 구분 + 톤 보정)
 def make_audio(text, voice="ko-KR-InJoonNeural"):
     clean = re.sub(r'[*#_~`\[\]\(\)"\']', "", text).replace("\n", " ").strip()
     return clean if clean else None
@@ -183,25 +183,40 @@ def play_audio(tts_text):
     safe_txt = json.dumps(tts_text, ensure_ascii=False)
     is_female = "여자" in st.session_state.get("voice_name", "")
     is_low = "중저음" in st.session_state.get("voice_name", "")
-    pitch = "1.15" if is_female else ("0.85" if is_low else "1.0")
-    rate = "1.06"
+    js_female = "true" if is_female else "false"
+    pitch = "1.08" if is_female else ("0.72" if is_low else "0.82")
+    rate = "1.05"
     components.html(
         f"""
         <script>
         (function() {{
             const synth = window.parent.speechSynthesis;
             if (!synth) return;
-            synth.cancel();
-            const u = new SpeechSynthesisUtterance({safe_txt});
-            u.lang = 'ko-KR';
-            u.pitch = {pitch};
-            u.rate = {rate};
-            const voices = synth.getVoices();
-            const ko = voices.filter(v => v.lang && v.lang.includes('ko'));
-            if (ko.length > 0) {{
-                u.voice = ko[0];
+            const speakNow = () => {{
+                synth.cancel();
+                const u = new SpeechSynthesisUtterance({safe_txt});
+                u.lang = 'ko-KR';
+                const voices = synth.getVoices() || [];
+                const ko = voices.filter(v => v.lang && v.lang.toLowerCase().includes('ko'));
+                const isFemale = {js_female};
+                let picked = null;
+                if (isFemale) {{
+                    picked = ko.find(v => /sunhi|heami|yuna|female|여성|여자/i.test(v.name)) || ko[0];
+                }} else {{
+                    picked = ko.find(v => /injoon|hyunsu|bongjin|gookmin|jimin|male|남성|남자/i.test(v.name))
+                          || (ko.length > 1 ? ko[1] : ko[0]);
+                }}
+                if (picked) u.voice = picked;
+                const gotRealMale = picked && /injoon|hyunsu|bongjin|gookmin|male|남성|남자/i.test(picked.name);
+                u.pitch = (!isFemale && gotRealMale) ? 1.0 : {pitch};
+                u.rate = {rate};
+                synth.speak(u);
+            }};
+            if ((synth.getVoices() || []).length === 0) {{
+                synth.onvoiceschanged = speakNow;
+            }} else {{
+                speakNow();
             }}
-            synth.speak(u);
         }})();
         </script>
         """,
@@ -554,4 +569,3 @@ else:
                     add_msg("assistant", err_msg)
 
     play_audio(st.session_state.b64_audio)
-    
