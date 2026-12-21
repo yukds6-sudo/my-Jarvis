@@ -7,6 +7,7 @@ from datetime import datetime, timezone, timedelta
 from PIL import Image, ImageDraw
 
 CHAT_HISTORY_FILE = "chat_history.json"
+OWNER_PW = "yuk101455"
 
 def load_chat_history(default_msg):
     if os.path.exists(CHAT_HISTORY_FILE):
@@ -36,7 +37,7 @@ def get_logo():
     return None
 
 logo = get_logo()
-st.set_page_config(page_title="자비스", page_icon=logo or "📞")
+st.set_page_config(page_title="자비스", page_icon=logo or "🤖")
 
 components.html(
     "<script>const d=window.parent.document.documentElement;"
@@ -45,82 +46,42 @@ components.html(
     height=0,
 )
 
-PHONE_URI = (
-    "url(\"data:image/svg+xml;utf8,"
-    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff'>"
-    "<path d='M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24"
-    "c1.12.37 2.33.57 3.58.57a1 1 0 011 1V20a1 1 0 01-1 1C10.07 21 3 13.93 3 5"
-    "a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.25 1.01l-2.2 2.2z'/>"
-    "</svg>\")"
-)
-
 st.markdown(
-    f"""
+    """
     <style>
-    div.stButton > button[kind="primary"] {{
+    div.stButton > button[kind="primary"] {
         background: linear-gradient(90deg, #FF6B00, #FF2E2E) !important;
         color: #fff !important; border: none !important; border-radius: 30px !important;
-        padding: 14px 24px !important; font-size: 20px !important; font-weight: bold !important;
-    }}
-    div[data-testid="stHorizontalBlock"]:has(.pill-marker) {{
-        position: fixed !important; top: 56px; left: 50%; transform: translateX(-50%);
-        display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important;
-        justify-content: space-between !important; align-items: center !important;
-        width: 268px !important; max-width: 268px !important; height: 84px !important;
-        margin: 0 !important; background: #0b0c10 !important; border: 2px solid #2c2f3a !important;
-        border-radius: 999px !important; padding: 10px 12px 0 12px !important; gap: 0 !important;
-        z-index: 999990 !important; box-shadow: 0 12px 28px rgba(0,0,0,0.55) !important;
-    }}
-    div[data-testid="stAppViewBlockContainer"]:has(.pill-marker) {{
-        padding-top: 115px !important;
-        padding-bottom: 195px !important;
-    }}
-    div[data-testid="stHorizontalBlock"]:has(.pill-marker) > div[data-testid="stColumn"] {{
-        width: auto !important; min-width: 0 !important; flex: 0 0 auto !important;
-        display: flex !important; flex-direction: column !important; align-items: center !important;
-        justify-content: center !important; height: 100% !important; padding: 0 !important; margin: 0 !important;
-    }}
-    div[data-testid="stHorizontalBlock"]:has(.pill-marker) div[data-testid="stVerticalBlock"] {{
-        gap: 0 !important; align-items: center !important; justify-content: center !important;
-    }}
-    div[data-testid="stElementContainer"]:has(.pill-marker),
-    div[data-testid="stElementContainer"]:has(.red-btn) {{ display: none !important; }}
-    div[data-testid="stHorizontalBlock"]:has(.pill-marker) div.stButton {{
-        margin: 0 !important; padding: 0 !important; line-height: 0 !important;
-    }}
-    div[data-testid="stColumn"]:has(.green-btn) div.stButton > button {{
-        width: 54px !important; height: 54px !important; min-width: 54px !important;
-        border-radius: 50% !important; background-color: #34c759 !important;
-        background-image: {PHONE_URI} !important; background-repeat: no-repeat !important;
-        background-position: center center !important; background-size: 25px 25px !important;
-        color: transparent !important; border: none !important; padding: 0 !important; margin: 0 !important;
-    }}
-    div[data-testid="stColumn"]:has(.red-btn) div.stButton > button {{
-        width: 54px !important; height: 54px !important; min-width: 54px !important;
-        border-radius: 50% !important; background-color: #ff3b30 !important;
-        background-image: {PHONE_URI} !important; background-repeat: no-repeat !important;
-        background-position: center center !important; background-size: 25px 25px !important;
-        color: transparent !important; border: none !important; padding: 0 !important; margin: 0 !important;
-        transform: rotate(135deg);
-    }}
-    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .bottom-dock-marker) {{
+        padding: 12px 24px !important; font-size: 18px !important; font-weight: bold !important;
+    }
+    div[data-testid="stAppViewBlockContainer"] {
+        padding-top: 28px !important;
+        padding-bottom: 205px !important;
+    }
+    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .bottom-dock-marker) {
         position: fixed !important; bottom: 0 !important; left: 50% !important;
         transform: translateX(-50%) !important; width: 100% !important; max-width: 730px !important;
         background: var(--background-color, #ffffff) !important;
         border-top: 1px solid rgba(128, 128, 128, 0.25) !important;
         padding: 8px 16px 12px 16px !important; z-index: 99990 !important;
         box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08) !important; gap: 6px !important;
-    }}
-    div[data-testid="stElementContainer"]:has(.bottom-dock-marker) {{ display: none !important; }}
-    [data-testid='stAudioInput']>div {{
-        min-height: 62px !important; border-radius: 16px !important;
-        border: 2px solid #34c759 !important; padding: 6px 12px !important;
-    }}
-    [data-testid='stAudioInput'] button {{ width: 46px !important; height: 46px !important; transform: scale(1.08); }}
-    .action-card {{
+    }
+    div[data-testid="stElementContainer"]:has(.bottom-dock-marker) { display: none !important; }
+    [data-testid='stAudioInput']>div {
+        min-height: 58px !important; border-radius: 16px !important;
+        border: 2px solid #34c759 !important; padding: 4px 10px !important;
+    }
+    [data-testid='stAudioInput'] button { width: 44px !important; height: 44px !important; transform: scale(1.05); }
+    .action-card {
         background: #1b2234; border-left: 4px solid #3498db;
         padding: 12px 16px; border-radius: 12px; margin: 10px 0; color: #ffffff;
-    }}
+    }
+    .owner-badge {
+        background: linear-gradient(90deg, #1b2234, #2b3554);
+        border: 1px solid #3498db; color: #e5efff;
+        padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700;
+        display: inline-block; margin-bottom: 8px;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -172,7 +133,6 @@ def get_real_weather():
 def get_kst_now():
     return datetime.now(timezone(timedelta(hours=9))).strftime("%Y년 %m월 %d일 %H시 %M분")
 
-# 초고속 브라우저 내장 TTS (남자/여자 자동 구분 + 톤 보정)
 def make_audio(text, voice="ko-KR-InJoonNeural"):
     clean = re.sub(r'[*#_~`\[\]\(\)"\']', "", text).replace("\n", " ").strip()
     return clean if clean else None
@@ -284,79 +244,15 @@ def get_groq_models(client):
         pass
     return ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
 
-def sync_pill(start_ms, in_call, visible):
-    js_call = "true" if in_call else "false"
-    js_vis = "true" if visible else "false"
-    components.html(
-        f"""
-        <script>
-        (function() {{
-            const doc = window.parent.document, win = window.parent;
-            const visible = {js_vis}, inCall = {js_call}, startTs = {start_ms or 0};
-            let grip = doc.getElementById('jarvis-top-grip');
-            if (!visible) {{ if (grip) grip.remove(); return; }}
-            const getPill = () => doc.querySelector('div[data-testid="stHorizontalBlock"]:has(.pill-marker)');
-            if (!grip) {{
-                grip = doc.createElement('div');
-                grip.id = 'jarvis-top-grip';
-                grip.textContent = '=';
-                grip.style.cssText = 'position:fixed;width:64px;height:22px;line-height:18px;text-align:center;color:#b0b0b8;font-size:20px;font-weight:900;cursor:grab;user-select:none;touch-action:none;z-index:999999';
-                doc.body.appendChild(grip);
-                let drag = false, ox = 0, oy = 0;
-                const sDrag = (cx, cy) => {{
-                    const p = getPill(); if (!p) return;
-                    drag = true; const r = p.getBoundingClientRect();
-                    ox = cx - r.left; oy = cy - r.top;
-                    p.style.transform = 'none'; p.style.left = r.left + 'px'; p.style.top = r.top + 'px';
-                }};
-                const mDrag = (cx, cy) => {{
-                    if (!drag) return; const p = getPill(); if (!p) return;
-                    const nx = Math.max(4, Math.min(win.innerWidth - p.offsetWidth - 4, cx - ox));
-                    const ny = Math.max(4, Math.min(win.innerHeight - p.offsetHeight - 4, cy - oy));
-                    p.style.left = nx + 'px'; p.style.top = ny + 'px';
-                    win._jarvisPillPos = {{ left: nx + 'px', top: ny + 'px' }};
-                    syncPos();
-                }};
-                grip.addEventListener('mousedown', e => {{ e.preventDefault(); sDrag(e.clientX, e.clientY); }});
-                doc.addEventListener('mousemove', e => mDrag(e.clientX, e.clientY));
-                doc.addEventListener('mouseup', () => drag = false);
-                grip.addEventListener('touchstart', e => {{ if (e.touches[0]) sDrag(e.touches[0].clientX, e.touches[0].clientY); }}, {{passive: true}});
-                doc.addEventListener('touchmove', e => {{ if (e.touches[0]) mDrag(e.touches[0].clientX, e.touches[0].clientY); }}, {{passive: true}});
-                doc.addEventListener('touchend', () => drag = false);
-            }}
-            function syncPos() {{
-                const p = getPill(); if (!p || !grip) return;
-                if (win._jarvisPillPos) {{ p.style.transform = 'none'; p.style.left = win._jarvisPillPos.left; p.style.top = win._jarvisPillPos.top; }}
-                const r = p.getBoundingClientRect();
-                grip.style.left = (r.left + r.width / 2 - 32) + 'px';
-                grip.style.top = (r.top + 1) + 'px';
-            }}
-            syncPos();
-            if (win._jarvisTimerId) clearInterval(win._jarvisTimerId);
-            const tick = () => {{
-                syncPos();
-                const el = doc.getElementById('jarvis-pill-status');
-                if (!el) return;
-                if (!inCall) {{ el.textContent = '통화걸기'; el.style.color = '#e5e5ea'; return; }}
-                const d = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
-                el.textContent = String(Math.floor(d / 60)).padStart(2, '0') + ':' + String(d % 60).padStart(2, '0');
-                el.style.color = '#34c759';
-            }};
-            tick(); win._jarvisTimerId = setInterval(tick, 500);
-        }})();
-        </script>
-        """,
-        height=0,
-    )
-
 VOICE_MAP = {
     "남자 (활기찬 목소리)": "ko-KR-InJoonNeural",
     "남자 (중저음 목소리)": "ko-KR-HyunsuNeural",
     "여자 (다정한 목소리)": "ko-KR-SunHiNeural",
 }
 
-SPEAKER_RULES = {
-    "나 (성현 - 반말 모드)": "지금 대화 상대는 너를 만든 주인 '성현'이야. 친한 베프처럼 반말로 편하게 대답해. 반드시 핵심만 짧고 자연스럽게 1~2문장으로 말해.",
+OWNER_KEY = "나 (성현 - 반말 모드)"
+
+GUEST_SPEAKERS = {
     "친구 (편한 반말 모드)": "지금 대화 상대는 성현님의 친한 '친구'야. 친근하고 유쾌한 반말로 편하게 대답해. 반드시 핵심만 짧고 자연스럽게 1~2문장으로 말해.",
     "엄마 (어머님 - 다정한 존댓말)": "지금 대화 상대는 성현님의 '어머니'야. 절대 반말하지 말고, 매우 다정하고 공손한 존댓말로 '어머니'라고 호칭하며 핵심만 짧게 1~2문장으로 대답해.",
     "아빠 (아버님 - 든든한 존댓말)": "지금 대화 상대는 성현님의 '아버지'야. 절대 반말하지 말고, 예의 바르고 든든한 존댓말로 '아버님'이라고 호칭하며 핵심만 짧게 1~2문장으로 대답해.",
@@ -364,8 +260,13 @@ SPEAKER_RULES = {
     "작은형 (작은형님 - 친근한 존댓말)": "지금 대화 상대는 성현님의 '작은형'이야. 절대 반말하지 말고, 예의를 지키면서도 친근한 존댓말로 '작은형님'이라고 호칭하며 핵심만 짧게 1~2문장으로 대답해.",
 }
 
+SPEAKER_RULES = {
+    OWNER_KEY: "지금 대화 상대는 너를 만든 주인 '성현'이야. 친한 베프처럼 반말로 편하게 대답해. 반드시 핵심만 짧고 자연스럽게 1~2문장으로 말해.",
+    **GUEST_SPEAKERS,
+}
+
 SPEAKER_VOICE_MAP = {
-    "나 (성현 - 반말 모드)": "남자 (활기찬 목소리)",
+    OWNER_KEY: "남자 (활기찬 목소리)",
     "친구 (편한 반말 모드)": "남자 (활기찬 목소리)",
     "엄마 (어머님 - 다정한 존댓말)": "여자 (다정한 목소리)",
     "아빠 (아버님 - 든든한 존댓말)": "남자 (중저음 목소리)",
@@ -377,95 +278,109 @@ my_profile = st.secrets.get("MY_PROFILE", "").strip()
 welcome_msg = "반가워요!"
 
 st.session_state.setdefault("started", False)
+st.session_state.setdefault("show_pw_box", False)
+st.session_state.setdefault("is_owner", False)
 st.session_state.setdefault("in_call", False)
 st.session_state.setdefault("call_ts", None)
 st.session_state.setdefault("ctrl", True)
 st.session_state.setdefault("action", None)
-st.session_state.setdefault("messages", load_chat_history(welcome_msg))
+st.session_state.setdefault("messages", [{"role": "assistant", "content": welcome_msg}])
 st.session_state.setdefault("last_audio", None)
 st.session_state.setdefault("b64_audio", None)
-st.session_state.setdefault("speaker_name", "나 (성현 - 반말 모드)")
-st.session_state.setdefault("prev_speaker", "나 (성현 - 반말 모드)")
-st.session_state.setdefault("voice_name", SPEAKER_VOICE_MAP["나 (성현 - 반말 모드)"])
+st.session_state.setdefault("speaker_name", "친구 (편한 반말 모드)")
+st.session_state.setdefault("voice_name", SPEAKER_VOICE_MAP["친구 (편한 반말 모드)"])
 
+# [화면 1] 시작 화면 (사용자 선택 + 반가워요! 옆 "성현님이신가요?" 비밀 입장)
 if not st.session_state.started:
-    sync_pill(0, False, False)
     st.markdown("<br>", unsafe_allow_html=True)
     if logo is not None:
         _, cm, _ = st.columns([1.2, 1, 1.2])
         cm.image(logo, use_container_width=True)
-    st.markdown('<div class="notranslate" translate="no" style="text-align:center;padding:10px 0 25px 0;"><h1>반가워요!</h1></div>', unsafe_allow_html=True)
+
+    # '반가워요!' 옆에 작게 '성현님이신가요?' 버튼 배치
+    c_hi, c_own = st.columns([2.2, 1])
+    with c_hi:
+        st.markdown(
+            '<div class="notranslate" translate="no" style="text-align:right;padding-top:4px;">'
+            '<h1 style="margin:0;">반가워요!</h1></div>',
+            unsafe_allow_html=True,
+        )
+    with c_own:
+        st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
+        if st.button("성현님이신가요?", key="btn_owner_ask", type="tertiary"):
+            st.session_state.show_pw_box = not st.session_state.show_pw_box
+
+    # 성현님 비밀번호 입력창
+    if st.session_state.show_pw_box:
+        with st.form("owner_pw_form"):
+            pw_in = st.text_input("성현님 전용 비밀번호", type="password", placeholder="비밀번호 입력")
+            pw_ok = st.form_submit_button("전용 자비스 입장", use_container_width=True)
+            if pw_ok:
+                if pw_in == OWNER_PW:
+                    st.session_state.is_owner = True
+                    st.session_state.speaker_name = OWNER_KEY
+                    st.session_state.voice_name = SPEAKER_VOICE_MAP[OWNER_KEY]
+                    st.session_state.messages = load_chat_history(welcome_msg)
+                    st.session_state.started = True
+                    st.session_state.in_call = False
+                    st.session_state.show_pw_box = False
+                    st.rerun()
+                else:
+                    st.error("비밀번호가 틀렸어요!")
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    guest_choice = st.selectbox(
+        "사용자를 선택하세요 (입장 후 변경 불가)",
+        list(GUEST_SPEAKERS.keys()),
+        index=0,
+    )
     if st.button("시작하기", type="primary", use_container_width=True):
+        st.session_state.is_owner = False
+        st.session_state.speaker_name = guest_choice
+        st.session_state.voice_name = SPEAKER_VOICE_MAP[guest_choice]
+        st.session_state.messages = [{"role": "assistant", "content": welcome_msg}]
+        st.session_state.action = None
+        st.session_state.b64_audio = None
+        st.session_state.last_audio = None
         st.session_state.started = True
         st.session_state.in_call = False
         st.rerun()
-else:
-    if st.session_state.in_call and not st.session_state.call_ts:
-        st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
 
+# [화면 2] 자비스 대화 화면 (사용자 변경 불가)
+else:
     with st.sidebar:
         st.header("자비스 설정")
-        selected_speaker = st.selectbox(
-            "지금 대화하는 사람",
-            list(SPEAKER_RULES.keys()),
-            index=list(SPEAKER_RULES.keys()).index(st.session_state.speaker_name),
-        )
-        if selected_speaker != st.session_state.prev_speaker:
-            st.session_state.speaker_name = selected_speaker
-            st.session_state.prev_speaker = selected_speaker
-            st.session_state.voice_name = SPEAKER_VOICE_MAP[selected_speaker]
-            st.session_state.messages = [{"role": "assistant", "content": welcome_msg}]
-            save_chat_history(st.session_state.messages)
-            st.session_state.action = None
-            st.session_state.b64_audio = None
-            st.session_state.last_audio = None
-            st.rerun()
-
+        st.info(f"현재 사용자: **{st.session_state.speaker_name}**\n\n*(대화 중에는 변경할 수 없습니다)*")
         st.session_state.voice_name = st.selectbox(
-            "목소리 (자동 연동·수동 변경 가능)",
+            "목소리 (수동 변경 가능)",
             list(VOICE_MAP.keys()),
             index=list(VOICE_MAP.keys()).index(st.session_state.voice_name),
         )
         st.caption("현재 날씨: " + get_real_weather())
         st.caption("제어권: " + ("ON" if st.session_state.ctrl else "OFF"))
-        st.caption("내 프로필: " + ("연결됨" if my_profile else "없음"))
+        if st.session_state.is_owner:
+            st.caption("🔒 성현님 전용 모드 (기록 자동 저장)")
         if st.button("대화 내용 비우기", use_container_width=True):
             st.session_state.messages = [{"role": "assistant", "content": welcome_msg}]
-            save_chat_history(st.session_state.messages)
+            if st.session_state.is_owner:
+                save_chat_history(st.session_state.messages)
             st.session_state.action = None
             st.session_state.b64_audio = None
             st.rerun()
-        if st.button("처음 시작 화면으로", use_container_width=True):
+        if st.button("처음 화면으로 나가기", use_container_width=True):
             st.session_state.started = False
             st.session_state.in_call = False
             st.session_state.call_ts = None
+            st.session_state.is_owner = False
+            st.session_state.b64_audio = None
             st.rerun()
 
     voice_id = VOICE_MAP[st.session_state.voice_name]
-    is_banmal = st.session_state.speaker_name in ("나 (성현 - 반말 모드)", "친구 (편한 반말 모드)")
+    is_banmal = st.session_state.speaker_name in (OWNER_KEY, "친구 (편한 반말 모드)")
 
-    c_left, c_mid, c_right = st.columns([1, 1, 1])
-    with c_left:
-        st.markdown('<span class="pill-marker green-btn"></span>', unsafe_allow_html=True)
-        if st.button(" ", key="btn_call_start"):
-            st.session_state.in_call = True
-            st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
-            st.session_state.b64_audio = make_audio(welcome_msg, voice_id)
-            st.rerun()
-    with c_mid:
-        init_txt = "00:00" if st.session_state.in_call else "통화걸기"
-        init_col = "#34c759" if st.session_state.in_call else "#e5e5ea"
-        st.markdown(f'<div id="jarvis-pill-status" style="text-align:center;color:{init_col};font-size:15px;font-weight:800;white-space:nowrap;line-height:1;margin-top:6px;">{init_txt}</div>', unsafe_allow_html=True)
-    with c_right:
-        st.markdown('<span class="red-btn"></span>', unsafe_allow_html=True)
-        if st.button(" ", key="btn_call_end"):
-            st.session_state.in_call = False
-            st.session_state.call_ts = None
-            st.session_state.b64_audio = None
-            st.toast("통화가 종료되었습니다.")
-            st.rerun()
+    if st.session_state.is_owner:
+        st.markdown('<span class="owner-badge">🔒 성현님 전용 자비스</span>', unsafe_allow_html=True)
 
-    sync_pill(st.session_state.call_ts, st.session_state.in_call, True)
     st.session_state.ctrl = st.toggle("📱 폰 제어권 허용 (앱·검색·전화 실행)", value=st.session_state.ctrl)
 
     if st.session_state.action and st.session_state.ctrl:
@@ -482,14 +397,30 @@ else:
             with st.chat_message(m["role"], avatar=av):
                 st.write(m["content"])
 
+    # 하단 고정 질문 입력창 (통화 시작 버튼 통합!)
     bottom_dock = st.container()
     with bottom_dock:
         st.markdown('<span class="bottom-dock-marker"></span>', unsafe_allow_html=True)
         audio_val = st.audio_input("🎙️ 마이크 버튼을 누르고 통화하듯 말해봐!")
         with st.form("f_txt", clear_on_submit=True):
-            c1, c2 = st.columns([4, 1])
+            c1, c2, c3 = st.columns([3.4, 1, 1.3])
             typed = c1.text_input("입력", placeholder="말하거나 명령 내리기", label_visibility="collapsed")
             sent = c2.form_submit_button("전송", use_container_width=True)
+            call_label = "🔴 종료" if st.session_state.in_call else "📞 통화"
+            call_btn = c3.form_submit_button(call_label, use_container_width=True)
+
+    if call_btn:
+        if not st.session_state.in_call:
+            st.session_state.in_call = True
+            st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
+            st.session_state.b64_audio = make_audio(welcome_msg, voice_id)
+            st.toast("통화를 시작합니다!")
+        else:
+            st.session_state.in_call = False
+            st.session_state.call_ts = None
+            st.session_state.b64_audio = None
+            st.toast("통화가 종료되었습니다.")
+        st.rerun()
 
     user_text = None
     if sent and typed.strip():
@@ -522,7 +453,7 @@ else:
                     )
                     profile_block = (
                         f"[지금 대화하는 주인(성현님) 정보]\n{my_profile}"
-                        if st.session_state.speaker_name == "나 (성현 - 반말 모드)"
+                        if st.session_state.is_owner
                         else f"[주의: 지금 대화 상대는 성현님이 아니라 '{st.session_state.speaker_name}'입니다. 아래 정보는 성현님(제작자)에 대한 참고일 뿐, 절대 지금 대화 상대를 성현님으로 착각하지 마세요!]\n{my_profile}"
                     )
                     sys_p = (
