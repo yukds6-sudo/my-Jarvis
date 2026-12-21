@@ -503,7 +503,7 @@ st.session_state.setdefault("voice_name", SPEAKER_VOICE_MAP["친구 (편한 반�
 
 
 # ==========================================
-# 4. 화면 1: 시작 화면 (검은 배경 + 흰색 글자/버튼)
+# 4. 화면 1: 시작 화면 (검은 배경 + 드롭다운 선명한 흰배경/검은글씨)
 # ==========================================
 if not st.session_state.started:
     sync_pill(0, False, False)
@@ -514,9 +514,11 @@ if not st.session_state.started:
             background-color: #000000 !important;
             color: #ffffff !important;
         }
-        h1, h2, h3, p, label, span, div {
+        /* 기본 글씨만 흰색으로 (드롭다운 내부는 제외) */
+        h1, h2, h3, label, .stMarkdown p {
             color: #ffffff !important;
         }
+        /* 시작하기 버튼: 흰색 배경 + 검은색 글씨 */
         div.stButton > button[kind="primary"] {
             background: #ffffff !important;
             color: #000000 !important;
@@ -528,22 +530,32 @@ if not st.session_state.started:
         }
         div.stButton > button[kind="primary"] * { color: #000000 !important; }
         div.stButton > button[kind="tertiary"] { color: #d0d0d0 !important; }
+        /* 선택 박스 본체: 검은 배경 + 흰색 글씨 */
         div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
             background-color: #111111 !important;
             color: #ffffff !important;
             border: 1px solid #ffffff !important;
         }
-        div[data-baseweb="popover"],
-        div[data-baseweb="popover"] > div,
-        ul[role="listbox"],
-        li[role="option"] {
-            background-color: #111111 !important;
+        div[data-testid="stSelectbox"] div[data-baseweb="select"] span,
+        div[data-testid="stSelectbox"] div[data-baseweb="select"] input {
             color: #ffffff !important;
         }
-        li[role="option"]:hover,
-        li[role="option"][aria-selected="true"] {
-            background-color: #333333 !important;
-            color: #ffffff !important;
+        /* 드롭다운 펼침 목록: 흰색 배경 + 진한 검은 글씨 */
+        div[data-baseweb="popover"] ul,
+        div[data-baseweb="popover"] li,
+        div[data-baseweb="popover"] li *,
+        ul[role="listbox"],
+        ul[role="listbox"] li,
+        ul[role="listbox"] li * {
+            background-color: #ffffff !important;
+            color: #000000 !important;
+        }
+        div[data-baseweb="popover"] li:hover,
+        div[data-baseweb="popover"] li:hover *,
+        ul[role="listbox"] li:hover,
+        ul[role="listbox"] li:hover * {
+            background-color: #e6e6e6 !important;
+            color: #000000 !important;
         }
         div[data-testid="stFormSubmitButton"] > button {
             background-color: #ffffff !important;
