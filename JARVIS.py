@@ -6,10 +6,56 @@ import os, io, re, urllib.parse, time, json, urllib.request
 from datetime import datetime, timezone, timedelta
 from PIL import Image, ImageDraw
 
+# ==========================================
+# 1. 기본 설정 및 상수
+# ==========================================
 CHAT_HISTORY_FILE = "chat_history.json"
 OWNER_PW = st.secrets.get("OWNER_PW", "yuk101455")
+OWNER_KEY = "나 (성현 - 반말 모드)"
+WELCOME_MSG = "반가워요!"
 
-def load_chat_history(default_msg):
+VOICE_MAP = {
+    "남자 (활기찬 목소리)": "ko-KR-InJoonNeural",
+    "남자 (중저음 목소리)": "ko-KR-HyunsuNeural",
+    "여자 (다정한 목소리)": "ko-KR-SunHiNeural",
+}
+
+GUEST_SPEAKERS = {
+    "친구 (편한 반말 모드)": "지금 대화 상대는 성현님의 친한 '친구'야. 친근하고 유쾌한 반말로 편하게 대답해.",
+    "엄마 (어머님 - 다정한 존댓말)": "지금 대화 상대는 성현님의 '어머니'야. 절대 반말하지 말고, 매우 다정하고 공손한 존댓말로 '어머니'라고 호칭하며 따뜻하게 대답해.",
+    "아빠 (아버님 - 든든한 존댓말)": "지금 대화 상대는 성현님의 '아버지'야. 절대 반말하지 말고, 예의 바르고 든든한 존댓말로 '아버님'이라고 호칭하며 깔끔하게 대답해.",
+    "큰형 (큰형님 - 정중한 존댓말)": "지금 대화 상대는 성현님의 '큰형'이야. 절대 반말하지 말고, 믿음직하고 정중한 존댓말로 '큰형님'이라고 호칭하며 친절하게 대답해.",
+    "작은형 (작은형님 - 친근한 존댓말)": "지금 대화 상대는 성현님의 '작은형'이야. 절대 반말하지 말고, 예의를 지키면서도 친근한 존댓말로 '작은형님'이라고 호칭하며 대답해.",
+}
+
+SPEAKER_RULES = {
+    OWNER_KEY: "지금 대화 상대는 너를 만든 주인 '성현'이야. 친한 베프처럼 반말로 편하게 대답해.",
+    **GUEST_SPEAKERS,
+}
+
+SPEAKER_VOICE_MAP = {
+    OWNER_KEY: "남자 (활기찬 목소리)",
+    "친구 (편한 반말 모드)": "남자 (활기찬 목소리)",
+    "엄마 (어머님 - 다정한 존댓말)": "여자 (다정한 목소리)",
+    "아빠 (아버님 - 든든한 존댓말)": "남자 (중저음 목소리)",
+    "큰형 (큰형님 - 정중한 존댓말)": "남자 (중저음 목소리)",
+    "작은형 (작은형님 - 친근한 존댓말)": "남자 (중저음 목소리)",
+}
+
+PHONE_URI = (
+    "url(\"data:image/svg+xml;utf8,"
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff'>"
+    "<path d='M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24"
+    "c1.12.37 2.33.57 3.58.57a1 1 0 011 1V20a1 1 0 01-1 1C10.07 21 3 13.93 3 5"
+    "a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.25 1.01l-2.2 2.2z'/>"
+    "</svg>\")"
+)
+
+
+# ==========================================
+# 2. 유틸리티 함수 (역할별 깔끔하게 분리)
+# ==========================================
+def load_chat_history():
     if os.path.exists(CHAT_HISTORY_FILE):
         try:
             with open(CHAT_HISTORY_FILE, "r", encoding="utf-8") as f:
@@ -18,7 +64,8 @@ def load_chat_history(default_msg):
                 return data
         except Exception:
             pass
-    return [{"role": "assistant", "content": default_msg}]
+    return [{"role": "assistant", "content": WELCOME_MSG}]
+
 
 def save_chat_history(messages):
     try:
@@ -26,6 +73,23 @@ def save_chat_history(messages):
             json.dump(messages[-50:], f, ensure_ascii=False, indent=2)
     except Exception:
         pass
+
+
+def reset_chat(save_if_owner=False):
+    st.session_state.messages = [{"role": "assistant", "content": WELCOME_MSG}]
+    st.session_state.action = None
+    st.session_state.tts_text = None
+    st.session_state.tts_need_play = False
+    st.session_state.last_audio = None
+    if save_if_owner and st.session_state.is_owner:
+        save_chat_history(st.session_state.messages)
+
+
+def add_msg(role, content):
+    st.session_state.messages.append({"role": role, "content": content})
+    if st.session_state.is_owner:
+        save_chat_history(st.session_state.messages)
+
 
 def get_logo():
     for f in ["logo.jpg", "logo.png", "logo.jpeg"]:
@@ -36,6 +100,292 @@ def get_logo():
             return img
     return None
 
+
+def get_real_weather():
+    now_ts = time.time()
+    cached = st.session_state.get("weather_cache")
+    if cached and (now_ts - cached["ts"] < 300):
+        return cached["text"]
+    try:
+        req1 = urllib.request.Request(
+            "https://wttr.in/Yongin?format=j1",
+            headers={"User-Agent": "curl/7.68.0"},
+        )
+        with urllib.request.urlopen(req1, timeout=6) as res:
+            d = json.loads(res.read().decode("utf-8"))
+        cur, w = d["current_condition"][0], d["weather"][0]
+        desc = cur["lang_ko"][0]["value"] if cur.get("lang_ko") else cur["weatherDesc"][0]["value"]
+        txt = f"용인시 수지구 동천동 | 현재 {cur['temp_C']}°C (체감 {cur['FeelsLikeC']}°C) | {desc} | 최저 {w['mintempC']}°C / 최고 {w['maxtempC']}°C"
+        st.session_state["weather_cache"] = {"ts": now_ts, "text": txt}
+        return txt
+    except Exception:
+        pass
+    try:
+        url2 = (
+            "https://api.open-meteo.com/v1/forecast"
+            "?latitude=37.338&longitude=127.099"
+            "&current=temperature_2m,apparent_temperature,weather_code"
+            "&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FSeoul"
+        )
+        wmap = {
+            0: "맑음", 1: "대체로 맑음", 2: "구름 조금", 3: "흐림",
+            45: "안개", 48: "짙은 안개", 51: "가벼운 이슬비", 53: "이슬비",
+            61: "약한 비", 63: "비", 65: "강한 비",
+            71: "약한 눈", 73: "눈", 75: "강한 눈", 95: "천둥번개",
+        }
+        req2 = urllib.request.Request(url2, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req2, timeout=8) as res:
+            data = json.loads(res.read().decode("utf-8"))
+        cur, daily = data["current"], data["daily"]
+        cond = wmap.get(cur.get("weather_code", 0), "흐림")
+        txt = f"용인시 수지구 동천동 | 현재 {cur['temperature_2m']}°C (체감 {cur['apparent_temperature']}°C) | {cond} | 최저 {daily['temperature_2m_min'][0]}°C / 최고 {daily['temperature_2m_max'][0]}°C"
+        st.session_state["weather_cache"] = {"ts": now_ts, "text": txt}
+        return txt
+    except Exception as e:
+        return f"날씨 연결 지연 ({type(e).__name__})"
+
+
+def get_kst_now():
+    return datetime.now(timezone(timedelta(hours=9))).strftime("%Y년 %m월 %d일 %H시 %M분")
+
+
+def clean_for_tts(text):
+    clean = re.sub(r'[*#_~`\[\]\(\)"\']', "", text).replace("\n", " ").strip()
+    return clean if clean else None
+
+
+def play_audio(tts_text):
+    if not tts_text:
+        return
+    safe_txt = json.dumps(tts_text, ensure_ascii=False)
+    is_female = "여자" in st.session_state.get("voice_name", "")
+    is_low = "중저음" in st.session_state.get("voice_name", "")
+    js_female = "true" if is_female else "false"
+    pitch = "1.08" if is_female else ("0.72" if is_low else "0.82")
+    rate = "1.05"
+    components.html(
+        f"""
+        <script>
+        (function() {{
+            const synth = window.parent.speechSynthesis;
+            if (!synth) return;
+            const speakNow = () => {{
+                synth.cancel();
+                const u = new SpeechSynthesisUtterance({safe_txt});
+                u.lang = 'ko-KR';
+                const voices = synth.getVoices() || [];
+                const ko = voices.filter(v => v.lang && v.lang.toLowerCase().includes('ko'));
+                const isFemale = {js_female};
+                let picked = null;
+                if (isFemale) {{
+                    picked = ko.find(v => /sunhi|heami|yuna|female|여성|여자/i.test(v.name)) || ko[0];
+                }} else {{
+                    picked = ko.find(v => /injoon|hyunsu|bongjin|gookmin|jimin|male|남성|남자/i.test(v.name))
+                          || (ko.length > 1 ? ko[1] : ko[0]);
+                }}
+                if (picked) u.voice = picked;
+                const gotRealMale = picked && /injoon|hyunsu|bongjin|gookmin|male|남성|남자/i.test(picked.name);
+                u.pitch = (!isFemale && gotRealMale) ? 1.0 : {pitch};
+                u.rate = {rate};
+                synth.speak(u);
+            }};
+            if ((synth.getVoices() || []).length === 0) {{
+                synth.onvoiceschanged = speakNow;
+            }} else {{
+                speakNow();
+            }}
+        }})();
+        </script>
+        """,
+        height=0,
+    )
+
+
+def to_banmal(text):
+    pairs = [
+        ("안녕하세요!", "안녕!"), ("안녕하세요", "안녕"),
+        ("반갑습니다!", "반가워!"), ("반갑습니다", "반가워"),
+        ("입니다!", "야!"), ("입니다.", "야."), ("입니다", "야"),
+        ("습니다!", "어!"), ("습니다.", "어."), ("습니다", "어"),
+        ("있으신가요?", "있어?"), ("있나요?", "있어?"),
+        ("인가요?", "이야?"), ("할까요?", "할까?"),
+        ("주세요!", "줘!"), ("주세요.", "줘."), ("주세요", "줘"),
+        ("해요!", "해!"), ("해요.", "해."),
+        ("에요!", "야!"), ("에요.", "야."),
+        ("예요!", "야!"), ("예요.", "야."),
+    ]
+    for a, b in pairs:
+        text = text.replace(a, b)
+    return text
+
+
+def stt_ko(audio_file):
+    rec = sr.Recognizer()
+    rec.pause_threshold = 0.8
+    try:
+        with sr.AudioFile(io.BytesIO(audio_file.getvalue())) as src:
+            txt = rec.recognize_google(rec.record(src), language="ko-KR")
+        return txt.strip() if txt else None
+    except Exception:
+        return None
+
+
+def get_action(kind, param=""):
+    q = urllib.parse.quote(param)
+    num = re.sub(r"[^0-9+]", "", param)
+    table = {
+        "youtube": ("유튜브 실행", f"https://m.youtube.com/results?search_query={q}" if param else "https://m.youtube.com"),
+        "naver": ("네이버 검색", f"https://m.search.naver.com/search.naver?query={q}" if param else "https://m.naver.com"),
+        "map": ("네이버 지도", f"https://m.map.naver.com/search2/search.naver?query={q}" if param else "https://m.map.naver.com"),
+        "call": ("전화 걸기", f"tel:{num}"),
+        "sms": ("문자 보내기", f"sms:{num}"),
+        "music": ("유튜브 뮤직", f"https://music.youtube.com/search?q={q}" if param else "https://music.youtube.com"),
+        "weather": ("오늘 날씨", "https://m.search.naver.com/search.naver?query=오늘+날씨"),
+        "news": ("최신 뉴스", "https://news.naver.com"),
+    }
+    return table.get(kind)
+
+
+def parse_action(reply, allow_ctrl):
+    am = re.search(r"\[ACTION:([a-zA-Z]+)\Vert{}?(.*?)\]", reply)
+    clean = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
+    action = get_action(am.group(1).lower(), am.group(2).strip()) if (am and allow_ctrl) else None
+    return clean, action
+
+
+def build_system_prompt(speaker_name, is_owner, allow_ctrl, my_profile):
+    speaker_rule = SPEAKER_RULES[speaker_name]
+    real_weather = get_real_weather()
+    kst_now = get_kst_now()
+    c_rule = (
+        "제어권 ON: 유튜브, 네이버, 지도, 전화, 문자, 음악, 날씨, 뉴스 실행 요청 시에만 대답 끝에 [ACTION:종류|검색어]를 붙여라."
+        if allow_ctrl
+        else "제어권 OFF: 폰 조작 요청 시 먼저 통화를 시작하고 제어권 허용 버튼을 켜달라고 안내해라."
+    )
+    profile_block = (
+        f"[주인(성현님) 프로필]\n{my_profile}"
+        if (is_owner and my_profile)
+        else f"[주의] 지금 대화 상대는 성현님이 아니라 '{speaker_name}'이다. 절대 상대를 성현님으로 착각하지 마라."
+    )
+    return (
+        f"너는 성현님이 만든 AI 비서 '자비스'다. {speaker_rule}\n"
+        f"[핵심 원칙] 사용자의 질문 의도와 중점을 정확히 파악해 핵심만 명확하게 1~2문장으로 답하라. "
+        f"질문과 상관없는 날씨·시간·프로필 이야기는 절대 먼저 꺼내지 마라. "
+        f"문장은 반드시 자연스럽게 끝맺어라.\n"
+        f"[참고 정보] 현재 시각: {kst_now} / 날씨: {real_weather}\n"
+        f"{c_rule}\n{profile_block}"
+    )
+
+
+def get_groq_models(client):
+    if st.session_state.get("live_models"):
+        return st.session_state.live_models
+    try:
+        live = [m.id for m in client.models.list().data]
+        skip = ["whisper", "guard", "tts", "orpheus", "playai", "canopylabs", "embed", "compound"]
+        pref = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]
+        picked = [m for m in pref if m in live] + [m for m in live if m not in pref and not any(k in m.lower() for k in skip)]
+        if picked:
+            st.session_state.live_models = picked
+            return picked
+    except Exception:
+        pass
+    return ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+
+
+def ask_jarvis(client, sys_p, history):
+    msgs = [{"role": "system", "content": sys_p}] + history[-12:]
+    candidates = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] + get_groq_models(client)[:2]
+    last_err = None
+    for mn in dict.fromkeys(candidates):
+        try:
+            res = client.chat.completions.create(
+                model=mn,
+                messages=msgs,
+                temperature=0.45,
+                max_tokens=512,
+                timeout=15,
+            )
+            if res.choices and res.choices[0].message.content:
+                return res.choices[0].message.content, None
+        except Exception as e:
+            last_err = e
+    return None, last_err
+
+
+def sync_pill(start_ms, in_call, visible):
+    js_call = "true" if in_call else "false"
+    js_vis = "true" if visible else "false"
+    components.html(
+        f"""
+        <script>
+        (function() {{
+            const doc = window.parent.document, win = window.parent;
+            const visible = {js_vis}, inCall = {js_call}, startTs = {start_ms or 0};
+            let grip = doc.getElementById('jarvis-top-grip');
+            if (!visible) {{
+                if (grip) grip.remove();
+                if (win._jarvisTimerId) clearInterval(win._jarvisTimerId);
+                return;
+            }}
+            const getPill = () => doc.querySelector('div[data-testid="stHorizontalBlock"]:has(.pill-marker)');
+            if (!grip) {{
+                grip = doc.createElement('div');
+                grip.id = 'jarvis-top-grip';
+                grip.textContent = '=';
+                grip.style.cssText = 'position:fixed;width:64px;height:22px;line-height:18px;text-align:center;color:#b0b0b8;font-size:20px;font-weight:900;cursor:grab;user-select:none;touch-action:none;z-index:999999';
+                doc.body.appendChild(grip);
+                let drag = false, ox = 0, oy = 0;
+                const sDrag = (cx, cy) => {{
+                    const p = getPill(); if (!p) return;
+                    drag = true; const r = p.getBoundingClientRect();
+                    ox = cx - r.left; oy = cy - r.top;
+                    p.style.transform = 'none'; p.style.left = r.left + 'px'; p.style.top = r.top + 'px';
+                }};
+                const mDrag = (cx, cy) => {{
+                    if (!drag) return; const p = getPill(); if (!p) return;
+                    const nx = Math.max(4, Math.min(win.innerWidth - p.offsetWidth - 4, cx - ox));
+                    const ny = Math.max(4, Math.min(win.innerHeight - p.offsetHeight - 4, cy - oy));
+                    p.style.left = nx + 'px'; p.style.top = ny + 'px';
+                    win._jarvisPillPos = {{ left: nx + 'px', top: ny + 'px' }};
+                    syncPos();
+                }};
+                grip.addEventListener('mousedown', e => {{ e.preventDefault(); sDrag(e.clientX, e.clientY); }});
+                doc.addEventListener('mousemove', e => mDrag(e.clientX, e.clientY));
+                doc.addEventListener('mouseup', () => drag = false);
+                grip.addEventListener('touchstart', e => {{ if (e.touches[0]) sDrag(e.touches[0].clientX, e.touches[0].clientY); }}, {{passive: true}});
+                doc.addEventListener('touchmove', e => {{ if (e.touches[0]) mDrag(e.touches[0].clientX, e.touches[0].clientY); }}, {{passive: true}});
+                doc.addEventListener('touchend', () => drag = false);
+            }}
+            function syncPos() {{
+                const p = getPill(); if (!p || !grip) return;
+                if (win._jarvisPillPos) {{ p.style.transform = 'none'; p.style.left = win._jarvisPillPos.left; p.style.top = win._jarvisPillPos.top; }}
+                const r = p.getBoundingClientRect();
+                grip.style.left = (r.left + r.width / 2 - 32) + 'px';
+                grip.style.top = (r.top + 1) + 'px';
+            }}
+            syncPos();
+            if (win._jarvisTimerId) clearInterval(win._jarvisTimerId);
+            const tick = () => {{
+                syncPos();
+                const el = doc.getElementById('jarvis-pill-status');
+                if (!el) return;
+                if (!inCall) {{ el.textContent = '통화걸기'; el.style.color = '#e5e5ea'; return; }}
+                const d = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
+                el.textContent = String(Math.floor(d / 60)).padStart(2, '0') + ':' + String(d % 60).padStart(2, '0');
+                el.style.color = '#34c759';
+            }};
+            tick(); win._jarvisTimerId = setInterval(tick, 500);
+        }})();
+        </script>
+        """,
+        height=0,
+    )
+
+
+# ==========================================
+# 3. 페이지 초기 설정 및 스타일
+# ==========================================
 logo = get_logo()
 st.set_page_config(page_title="자비스", page_icon=logo or "🤖")
 
@@ -44,15 +394,6 @@ components.html(
     "d.setAttribute('lang','ko');d.setAttribute('translate','no');"
     "d.classList.add('notranslate');</script>",
     height=0,
-)
-
-PHONE_URI = (
-    "url(\"data:image/svg+xml;utf8,"
-    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff'>"
-    "<path d='M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24"
-    "c1.12.37 2.33.57 3.58.57a1 1 0 011 1V20a1 1 0 01-1 1C10.07 21 3 13.93 3 5"
-    "a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.25 1.01l-2.2 2.2z'/>"
-    "</svg>\")"
 )
 
 st.markdown(
@@ -137,265 +478,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-def sync_pill(start_ms, in_call, visible):
-    js_call = "true" if in_call else "false"
-    js_vis = "true" if visible else "false"
-    components.html(
-        f"""
-        <script>
-        (function() {{
-            const doc = window.parent.document, win = window.parent;
-            const visible = {js_vis}, inCall = {js_call}, startTs = {start_ms or 0};
-            let grip = doc.getElementById('jarvis-top-grip');
-            if (!visible) {{
-                if (grip) grip.remove();
-                if (win._jarvisTimerId) clearInterval(win._jarvisTimerId);
-                return;
-            }}
-            const getPill = () => doc.querySelector('div[data-testid="stHorizontalBlock"]:has(.pill-marker)');
-            if (!grip) {{
-                grip = doc.createElement('div');
-                grip.id = 'jarvis-top-grip';
-                grip.textContent = '=';
-                grip.style.cssText = 'position:fixed;width:64px;height:22px;line-height:18px;text-align:center;color:#b0b0b8;font-size:20px;font-weight:900;cursor:grab;user-select:none;touch-action:none;z-index:999999';
-                doc.body.appendChild(grip);
-                let drag = false, ox = 0, oy = 0;
-                const sDrag = (cx, cy) => {{
-                    const p = getPill(); if (!p) return;
-                    drag = true; const r = p.getBoundingClientRect();
-                    ox = cx - r.left; oy = cy - r.top;
-                    p.style.transform = 'none'; p.style.left = r.left + 'px'; p.style.top = r.top + 'px';
-                }};
-                const mDrag = (cx, cy) => {{
-                    if (!drag) return; const p = getPill(); if (!p) return;
-                    const nx = Math.max(4, Math.min(win.innerWidth - p.offsetWidth - 4, cx - ox));
-                    const ny = Math.max(4, Math.min(win.innerHeight - p.offsetHeight - 4, cy - oy));
-                    p.style.left = nx + 'px'; p.style.top = ny + 'px';
-                    win._jarvisPillPos = {{ left: nx + 'px', top: ny + 'px' }};
-                    syncPos();
-                }};
-                grip.addEventListener('mousedown', e => {{ e.preventDefault(); sDrag(e.clientX, e.clientY); }});
-                doc.addEventListener('mousemove', e => mDrag(e.clientX, e.clientY));
-                doc.addEventListener('mouseup', () => drag = false);
-                grip.addEventListener('touchstart', e => {{ if (e.touches[0]) sDrag(e.touches[0].clientX, e.touches[0].clientY); }}, {{passive: true}});
-                doc.addEventListener('touchmove', e => {{ if (e.touches[0]) mDrag(e.touches[0].clientX, e.touches[0].clientY); }}, {{passive: true}});
-                doc.addEventListener('touchend', () => drag = false);
-            }}
-            function syncPos() {{
-                const p = getPill(); if (!p || !grip) return;
-                if (win._jarvisPillPos) {{ p.style.transform = 'none'; p.style.left = win._jarvisPillPos.left; p.style.top = win._jarvisPillPos.top; }}
-                const r = p.getBoundingClientRect();
-                grip.style.left = (r.left + r.width / 2 - 32) + 'px';
-                grip.style.top = (r.top + 1) + 'px';
-            }}
-            syncPos();
-            if (win._jarvisTimerId) clearInterval(win._jarvisTimerId);
-            const tick = () => {{
-                syncPos();
-                const el = doc.getElementById('jarvis-pill-status');
-                if (!el) return;
-                if (!inCall) {{ el.textContent = '통화걸기'; el.style.color = '#e5e5ea'; return; }}
-                const d = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
-                el.textContent = String(Math.floor(d / 60)).padStart(2, '0') + ':' + String(d % 60).padStart(2, '0');
-                el.style.color = '#34c759';
-            }};
-            tick(); win._jarvisTimerId = setInterval(tick, 500);
-        }})();
-        </script>
-        """,
-        height=0,
-    )
-
-def get_real_weather():
-    now_ts = time.time()
-    cached = st.session_state.get("weather_cache")
-    if cached and (now_ts - cached["ts"] < 300):
-        return cached["text"]
-    try:
-        req1 = urllib.request.Request(
-            "https://wttr.in/Yongin?format=j1",
-            headers={"User-Agent": "curl/7.68.0"},
-        )
-        with urllib.request.urlopen(req1, timeout=6) as res:
-            d = json.loads(res.read().decode("utf-8"))
-        cur, w = d["current_condition"][0], d["weather"][0]
-        desc = cur["lang_ko"][0]["value"] if cur.get("lang_ko") else cur["weatherDesc"][0]["value"]
-        txt = f"용인시 수지구 동천동 | 현재 {cur['temp_C']}°C (체감 {cur['FeelsLikeC']}°C) | {desc} | 최저 {w['mintempC']}°C / 최고 {w['maxtempC']}°C"
-        st.session_state["weather_cache"] = {"ts": now_ts, "text": txt}
-        return txt
-    except Exception:
-        pass
-    try:
-        url2 = (
-            "https://api.open-meteo.com/v1/forecast"
-            "?latitude=37.338&longitude=127.099"
-            "&current=temperature_2m,apparent_temperature,weather_code"
-            "&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FSeoul"
-        )
-        wmap = {
-            0: "맑음", 1: "대체로 맑음", 2: "구름 조금", 3: "흐림",
-            45: "안개", 48: "짙은 안개", 51: "가벼운 이슬비", 53: "이슬비",
-            61: "약한 비", 63: "비", 65: "강한 비",
-            71: "약한 눈", 73: "눈", 75: "강한 눈", 95: "천둥번개",
-        }
-        req2 = urllib.request.Request(url2, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req2, timeout=8) as res:
-            data = json.loads(res.read().decode("utf-8"))
-        cur, daily = data["current"], data["daily"]
-        cond = wmap.get(cur.get("weather_code", 0), "흐림")
-        txt = f"용인시 수지구 동천동 | 현재 {cur['temperature_2m']}°C (체감 {cur['apparent_temperature']}°C) | {cond} | 최저 {daily['temperature_2m_min'][0]}°C / 최고 {daily['temperature_2m_max'][0]}°C"
-        st.session_state["weather_cache"] = {"ts": now_ts, "text": txt}
-        return txt
-    except Exception as e:
-        return f"날씨 연결 지연 ({type(e).__name__})"
-
-def get_kst_now():
-    return datetime.now(timezone(timedelta(hours=9))).strftime("%Y년 %m월 %d일 %H시 %M분")
-
-def make_audio(text, voice="ko-KR-InJoonNeural"):
-    clean = re.sub(r'[*#_~`\[\]\(\)"\']', "", text).replace("\n", " ").strip()
-    return clean if clean else None
-
-def play_audio(tts_text):
-    if not tts_text:
-        return
-    safe_txt = json.dumps(tts_text, ensure_ascii=False)
-    is_female = "여자" in st.session_state.get("voice_name", "")
-    is_low = "중저음" in st.session_state.get("voice_name", "")
-    js_female = "true" if is_female else "false"
-    pitch = "1.08" if is_female else ("0.72" if is_low else "0.82")
-    rate = "1.05"
-    components.html(
-        f"""
-        <script>
-        (function() {{
-            const synth = window.parent.speechSynthesis;
-            if (!synth) return;
-            const speakNow = () => {{
-                synth.cancel();
-                const u = new SpeechSynthesisUtterance({safe_txt});
-                u.lang = 'ko-KR';
-                const voices = synth.getVoices() || [];
-                const ko = voices.filter(v => v.lang && v.lang.toLowerCase().includes('ko'));
-                const isFemale = {js_female};
-                let picked = null;
-                if (isFemale) {{
-                    picked = ko.find(v => /sunhi|heami|yuna|female|여성|여자/i.test(v.name)) || ko[0];
-                }} else {{
-                    picked = ko.find(v => /injoon|hyunsu|bongjin|gookmin|jimin|male|남성|남자/i.test(v.name))
-                          || (ko.length > 1 ? ko[1] : ko[0]);
-                }}
-                if (picked) u.voice = picked;
-                const gotRealMale = picked && /injoon|hyunsu|bongjin|gookmin|male|남성|남자/i.test(picked.name);
-                u.pitch = (!isFemale && gotRealMale) ? 1.0 : {pitch};
-                u.rate = {rate};
-                synth.speak(u);
-            }};
-            if ((synth.getVoices() || []).length === 0) {{
-                synth.onvoiceschanged = speakNow;
-            }} else {{
-                speakNow();
-            }}
-        }})();
-        </script>
-        """,
-        height=0,
-    )
-
-def to_banmal(text):
-    pairs = [
-        ("안녕하세요!", "안녕!"), ("안녕하세요", "안녕"),
-        ("반갑습니다!", "반가워!"), ("반갑습니다", "반가워"),
-        ("입니다!", "야!"), ("입니다.", "야."), ("입니다", "야"),
-        ("습니다!", "어!"), ("습니다.", "어."), ("습니다", "어"),
-        ("있으신가요?", "있어?"), ("있나요?", "있어?"),
-        ("인가요?", "이야?"), ("할까요?", "할까?"),
-        ("주세요!", "줘!"), ("주세요.", "줘."), ("주세요", "줘"),
-        ("해요!", "해!"), ("해요.", "해."),
-        ("에요!", "야!"), ("에요.", "야."),
-        ("예요!", "야!"), ("예요.", "야."),
-    ]
-    for a, b in pairs:
-        text = text.replace(a, b)
-    return text
-
-def stt_ko(audio_file):
-    rec = sr.Recognizer()
-    rec.pause_threshold = 0.8
-    try:
-        with sr.AudioFile(io.BytesIO(audio_file.getvalue())) as src:
-            txt = rec.recognize_google(rec.record(src), language="ko-KR")
-        return txt.strip() if txt else None
-    except Exception:
-        return None
-
-def get_action(kind, param=""):
-    q = urllib.parse.quote(param)
-    num = re.sub(r"[^0-9+]", "", param)
-    table = {
-        "youtube": ("유튜브 실행", f"https://m.youtube.com/results?search_query={q}" if param else "https://m.youtube.com"),
-        "naver": ("네이버 검색", f"https://m.search.naver.com/search.naver?query={q}" if param else "https://m.naver.com"),
-        "map": ("네이버 지도", f"https://m.map.naver.com/search2/search.naver?query={q}" if param else "https://m.map.naver.com"),
-        "call": ("전화 걸기", f"tel:{num}"),
-        "sms": ("문자 보내기", f"sms:{num}"),
-        "music": ("유튜브 뮤직", f"https://music.youtube.com/search?q={q}" if param else "https://music.youtube.com"),
-        "weather": ("오늘 날씨", "https://m.search.naver.com/search.naver?query=오늘+날씨"),
-        "news": ("최신 뉴스", "https://news.naver.com"),
-    }
-    return table.get(kind)
-
-def add_msg(role, content):
-    st.session_state.messages.append({"role": role, "content": content})
-    if st.session_state.is_owner:
-        save_chat_history(st.session_state.messages)
-
-def get_groq_models(client):
-    if st.session_state.get("live_models"):
-        return st.session_state.live_models
-    try:
-        live = [m.id for m in client.models.list().data]
-        skip = ["whisper", "guard", "tts", "orpheus", "playai", "canopylabs", "embed", "compound"]
-        pref = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]
-        picked = [m for m in pref if m in live] + [m for m in live if m not in pref and not any(k in m.lower() for k in skip)]
-        if picked:
-            st.session_state.live_models = picked
-            return picked
-    except Exception:
-        pass
-    return ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
-
-VOICE_MAP = {
-    "남자 (활기찬 목소리)": "ko-KR-InJoonNeural",
-    "남자 (중저음 목소리)": "ko-KR-HyunsuNeural",
-    "여자 (다정한 목소리)": "ko-KR-SunHiNeural",
-}
-
-OWNER_KEY = "나 (성현 - 반말 모드)"
-
-GUEST_SPEAKERS = {
-    "친구 (편한 반말 모드)": "지금 대화 상대는 성현님의 친한 '친구'야. 친근하고 유쾌한 반말로 편하게 대답해. 반드시 핵심만 짧고 자연스럽게 1~2문장으로 말해.",
-    "엄마 (어머님 - 다정한 존댓말)": "지금 대화 상대는 성현님의 '어머니'야. 절대 반말하지 말고, 매우 다정하고 공손한 존댓말로 '어머니'라고 호칭하며 핵심만 짧게 1~2문장으로 대답해.",
-    "아빠 (아버님 - 든든한 존댓말)": "지금 대화 상대는 성현님의 '아버지'야. 절대 반말하지 말고, 예의 바르고 든든한 존댓말로 '아버님'이라고 호칭하며 핵심만 짧게 1~2문장으로 대답해.",
-    "큰형 (큰형님 - 정중한 존댓말)": "지금 대화 상대는 성현님의 '큰형'이야. 절대 반말하지 말고, 믿음직하고 정중한 존댓말로 '큰형님'이라고 호칭하며 핵심만 짧게 1~2문장으로 대답해.",
-    "작은형 (작은형님 - 친근한 존댓말)": "지금 대화 상대는 성현님의 '작은형'이야. 절대 반말하지 말고, 예의를 지키면서도 친근한 존댓말로 '작은형님'이라고 호칭하며 핵심만 짧게 1~2문장으로 대답해.",
-}
-
-SPEAKER_RULES = {
-    OWNER_KEY: "지금 대화 상대는 너를 만든 주인 '성현'이야. 친한 베프처럼 반말로 편하게 대답해. 반드시 핵심만 짧고 자연스럽게 1~2문장으로 말해.",
-    **GUEST_SPEAKERS,
-}
-
-SPEAKER_VOICE_MAP = {
-    OWNER_KEY: "남자 (활기찬 목소리)",
-    "친구 (편한 반말 모드)": "남자 (활기찬 목소리)",
-    "엄마 (어머님 - 다정한 존댓말)": "여자 (다정한 목소리)",
-    "아빠 (아버님 - 든든한 존댓말)": "남자 (중저음 목소리)",
-    "큰형 (큰형님 - 정중한 존댓말)": "남자 (중저음 목소리)",
-    "작은형 (작은형님 - 친근한 존댓말)": "남자 (중저음 목소리)",
-}
-
 my_profile = st.secrets.get("MY_PROFILE", "").strip()
-welcome_msg = "반가워요!"
 
 st.session_state.setdefault("started", False)
 st.session_state.setdefault("show_pw_box", False)
@@ -404,13 +487,17 @@ st.session_state.setdefault("in_call", False)
 st.session_state.setdefault("call_ts", None)
 st.session_state.setdefault("ctrl", True)
 st.session_state.setdefault("action", None)
-st.session_state.setdefault("messages", [{"role": "assistant", "content": welcome_msg}])
+st.session_state.setdefault("messages", [{"role": "assistant", "content": WELCOME_MSG}])
 st.session_state.setdefault("last_audio", None)
-st.session_state.setdefault("b64_audio", None)
+st.session_state.setdefault("tts_text", None)
+st.session_state.setdefault("tts_need_play", False)
 st.session_state.setdefault("speaker_name", "친구 (편한 반말 모드)")
 st.session_state.setdefault("voice_name", SPEAKER_VOICE_MAP["친구 (편한 반말 모드)"])
 
-# [화면 1] 시작 화면 (검은색 배경 + 흰색 글자/버튼)
+
+# ==========================================
+# 4. 화면 1: 시작 화면 (검은 배경 + 흰색 글자/버튼)
+# ==========================================
 if not st.session_state.started:
     sync_pill(0, False, False)
     st.markdown(
@@ -432,12 +519,8 @@ if not st.session_state.started:
             font-size: 18px !important;
             font-weight: bold !important;
         }
-        div.stButton > button[kind="primary"] * {
-            color: #000000 !important;
-        }
-        div.stButton > button[kind="tertiary"] {
-            color: #d0d0d0 !important;
-        }
+        div.stButton > button[kind="primary"] * { color: #000000 !important; }
+        div.stButton > button[kind="tertiary"] { color: #d0d0d0 !important; }
         div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
             background-color: #111111 !important;
             color: #ffffff !important;
@@ -449,9 +532,7 @@ if not st.session_state.started:
             border: none !important;
             font-weight: bold !important;
         }
-        div[data-testid="stFormSubmitButton"] > button * {
-            color: #000000 !important;
-        }
+        div[data-testid="stFormSubmitButton"] > button * { color: #000000 !important; }
         input[type="password"] {
             background-color: #111111 !important;
             color: #ffffff !important;
@@ -482,13 +563,12 @@ if not st.session_state.started:
     if st.session_state.show_pw_box:
         with st.form("owner_pw_form"):
             pw_in = st.text_input("성현님 전용 비밀번호", type="password", placeholder="비밀번호 입력")
-            pw_ok = st.form_submit_button("전용 자비스 입장", use_container_width=True)
-            if pw_ok:
+            if st.form_submit_button("전용 자비스 입장", use_container_width=True):
                 if pw_in == OWNER_PW:
                     st.session_state.is_owner = True
                     st.session_state.speaker_name = OWNER_KEY
                     st.session_state.voice_name = SPEAKER_VOICE_MAP[OWNER_KEY]
-                    st.session_state.messages = load_chat_history(welcome_msg)
+                    st.session_state.messages = load_chat_history()
                     st.session_state.started = True
                     st.session_state.in_call = False
                     st.session_state.show_pw_box = False
@@ -506,15 +586,15 @@ if not st.session_state.started:
         st.session_state.is_owner = False
         st.session_state.speaker_name = guest_choice
         st.session_state.voice_name = SPEAKER_VOICE_MAP[guest_choice]
-        st.session_state.messages = [{"role": "assistant", "content": welcome_msg}]
-        st.session_state.action = None
-        st.session_state.b64_audio = None
-        st.session_state.last_audio = None
+        reset_chat(save_if_owner=False)
         st.session_state.started = True
         st.session_state.in_call = False
         st.rerun()
 
-# [화면 2] 자비스 대화 화면
+
+# ==========================================
+# 5. 화면 2: 자비스 대화 화면
+# ==========================================
 else:
     with st.sidebar:
         st.header("자비스 설정")
@@ -530,21 +610,17 @@ else:
         if st.session_state.is_owner:
             st.caption("🔒 성현님 전용 모드 (기록 자동 저장)")
         if st.button("대화 내용 비우기", use_container_width=True):
-            st.session_state.messages = [{"role": "assistant", "content": welcome_msg}]
-            if st.session_state.is_owner:
-                save_chat_history(st.session_state.messages)
-            st.session_state.action = None
-            st.session_state.b64_audio = None
+            reset_chat(save_if_owner=True)
             st.rerun()
         if st.button("처음 화면으로 나가기", use_container_width=True):
             st.session_state.started = False
             st.session_state.in_call = False
             st.session_state.call_ts = None
             st.session_state.is_owner = False
-            st.session_state.b64_audio = None
+            st.session_state.tts_text = None
+            st.session_state.tts_need_play = False
             st.rerun()
 
-    voice_id = VOICE_MAP[st.session_state.voice_name]
     is_banmal = st.session_state.speaker_name in (OWNER_KEY, "친구 (편한 반말 모드)")
 
     if st.session_state.is_owner:
@@ -557,7 +633,8 @@ else:
             st.markdown('<span class="pill-marker green-btn"></span>', unsafe_allow_html=True)
             if st.button(" ", key="btn_call_start"):
                 st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
-                st.session_state.b64_audio = make_audio(welcome_msg, voice_id)
+                st.session_state.tts_text = clean_for_tts(WELCOME_MSG)
+                st.session_state.tts_need_play = True
                 st.rerun()
         with c_mid:
             st.markdown(
@@ -570,7 +647,8 @@ else:
             if st.button(" ", key="btn_call_end"):
                 st.session_state.in_call = False
                 st.session_state.call_ts = None
-                st.session_state.b64_audio = None
+                st.session_state.tts_text = None
+                st.session_state.tts_need_play = False
                 st.toast("통화가 종료되었습니다.")
                 st.rerun()
 
@@ -608,12 +686,14 @@ else:
         if not st.session_state.in_call:
             st.session_state.in_call = True
             st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
-            st.session_state.b64_audio = make_audio(welcome_msg, voice_id)
+            st.session_state.tts_text = clean_for_tts(WELCOME_MSG)
+            st.session_state.tts_need_play = True
             st.toast("통화를 시작합니다!")
         else:
             st.session_state.in_call = False
             st.session_state.call_ts = None
-            st.session_state.b64_audio = None
+            st.session_state.tts_text = None
+            st.session_state.tts_need_play = False
             st.toast("통화가 종료되었습니다.")
         st.rerun()
 
@@ -630,68 +710,3 @@ else:
 
     if user_text:
         add_msg("user", user_text)
-        with chat_box:
-            with st.chat_message("user", avatar="🧑"):
-                st.write(user_text)
-            with st.chat_message("assistant", avatar=logo or "🤖"):
-                box = st.empty()
-                box.info("생각 중이야... 잠시만!")
-                try:
-                    real_weather = get_real_weather()
-                    kst_now = get_kst_now()
-                    speaker_rule = SPEAKER_RULES[st.session_state.speaker_name]
-                    c_rule = (
-                        "제어권 ON: 유튜브, 네이버, 지도, 전화, 문자, 음악, 날씨, 뉴스 실행 요청 시 "
-                        "대답 끝에 [ACTION:종류|검색어] 붙여줘(종류: youtube,naver,map,call,sms,music,weather,news)."
-                        if (st.session_state.in_call and st.session_state.ctrl)
-                        else "제어권 OFF: 폰 조작 요청 시 먼저 통화를 시작하고 제어권 허용 버튼을 켜달라고 말해."
-                    )
-                    profile_block = (
-                        f"[지금 대화하는 주인(성현님) 정보]\n{my_profile}"
-                        if st.session_state.is_owner
-                        else f"[주의: 지금 대화 상대는 성현님이 아니라 '{st.session_state.speaker_name}'입니다. 아래 정보는 성현님(제작자)에 대한 참고일 뿐, 절대 지금 대화 상대를 성현님으로 착각하지 마세요!]\n{my_profile}"
-                    )
-                    sys_p = (
-                        f"너는 성현님이 직접 만든 똑똑한 가족 AI 비서 '자비스'야. "
-                        f"[현재 시각] {kst_now}\n[실시간 실제 날씨 정보] {real_weather}\n"
-                        f"날씨나 기온, 시간을 물어보면 반드시 위 정확한 숫자만 말해. "
-                        f"[최우선 규칙 - 지금 대화 상대 및 말투] {speaker_rule} "
-                        f"'추리', '탐정', '레이더', '촉으로는' 같은 뻔한 말투는 금지. "
-                        f"누가 만들었냐고 물으면 성현님이 직접 코딩해서 만들었다고 말해. "
-                        f"{c_rule}\n{profile_block}"
-                    )
-                    msgs = [{"role": "system", "content": sys_p}] + st.session_state.messages[-6:]
-                    reply, err = None, None
-                    for mn in ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"] + get_groq_models(client)[:2]:
-                        try:
-                            res = client.chat.completions.create(
-                                model=mn, messages=msgs, temperature=0.5, max_tokens=256, timeout=15
-                            )
-                            if res.choices and res.choices[0].message.content:
-                                reply = res.choices[0].message.content
-                                break
-                        except Exception as e:
-                            err = e
-                    if reply:
-                        am = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
-                        clean = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
-                        if is_banmal:
-                            clean = to_banmal(clean)
-                        if not clean:
-                            clean = "음... 다시 한 번 말해줄래?" if is_banmal else "죄송합니다, 다시 말씀해 주시겠어요?"
-                        st.session_state.action = get_action(am.group(1).lower(), am.group(2).strip()) if (am and st.session_state.in_call and st.session_state.ctrl) else None
-                        box.write(clean)
-                        add_msg("assistant", clean)
-                        st.session_state.b64_audio = make_audio(clean, voice_id)
-                        if st.session_state.action:
-                            st.rerun()
-                    else:
-                        err_msg = f"앗, 대답을 가져오지 못했어! 오류 내용: {err}"
-                        box.error(err_msg)
-                        add_msg("assistant", err_msg)
-                except Exception as e:
-                    err_msg = f"오류가 생겼어: {e}"
-                    box.error(err_msg)
-                    add_msg("assistant", err_msg)
-
-    play_audio(st.session_state.b64_audio)
