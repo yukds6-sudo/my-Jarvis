@@ -241,23 +241,30 @@ def get_action(kind, param=""):
     q = urllib.parse.quote(param)
     num = re.sub(r"[^0-9+]", "", param)
     table = {
-        "youtube": ("유튜브 실행", f"https://m.youtube.com/results?search_query={q}" if param else "https://m.youtube.com"),
+        "youtube": ("유튜브 추천 영상", f"https://m.youtube.com/results?search_query={q}" if param else "https://m.youtube.com"),
         "naver": ("네이버 검색", f"https://m.search.naver.com/search.naver?query={q}" if param else "https://m.naver.com"),
-        "map": ("네이버 지도", f"https://m.map.naver.com/search2/search.naver?query={q}" if param else "https://m.map.naver.com"),
+        "map": ("동천동·주변 지도", f"https://m.map.naver.com/search2/search.naver?query={q}" if param else "https://m.map.naver.com"),
         "call": ("전화 걸기", f"tel:{num}"),
         "sms": ("문자 보내기", f"sms:{num}"),
-        "music": ("유튜브 뮤직", f"https://music.youtube.com/search?q={q}" if param else "https://music.youtube.com"),
-        "weather": ("오늘 날씨", "https://m.search.naver.com/search.naver?query=오늘+날씨"),
-        "news": ("최신 뉴스", "https://news.naver.com"),
+        "music": ("유튜브 뮤직 추천", f"https://music.youtube.com/search?q={q}" if param else "https://music.youtube.com"),
+        "weather": ("동천동 날씨 보기", f"https://m.search.naver.com/search.naver?query={q or '동천동+날씨'}"),
+        "news": ("최신 뉴스 보기", "https://news.naver.com"),
     }
     return table.get(kind)
 
 
-def parse_action(reply, allow_ctrl):
+def parse_action(reply, allow_phone_ctrl):
     am = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
     clean = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
-    action = get_action(am.group(1).lower(), am.group(2).strip()) if (am and allow_ctrl) else None
-    return clean, action
+    if not am:
+        return clean, None
+    kind = am.group(1).lower()
+    param = am.group(2).strip()
+    # 전화/문자는 통화 중 제어권 ON일 때만, 감정·상황 추천(음악·지도·유튜브·날씨·뉴스·검색)은 언제나 표시!
+    safe_kinds = {"youtube", "naver", "map", "music", "weather", "news"}
+    if kind in safe_kinds or allow_phone_ctrl:
+        return clean, get_action(kind, param)
+    return clean, None
 
 
 def build_system_prompt(speaker_name, is_owner, allow_ctrl, my_profile):
@@ -265,9 +272,19 @@ def build_system_prompt(speaker_name, is_owner, allow_ctrl, my_profile):
     real_weather = get_real_weather()
     kst_now = get_kst_now()
     c_rule = (
-        "제어권 ON: 유튜브, 네이버, 지도, 전화, 문자, 음악, 날씨, 뉴스 실행 요청 시에만 대답 끝에 [ACTION:종류|검색어]를 붙여라."
+        "전화/문자 요청 시에도 대답 끝에 [ACTION:call|번호] 또는 [ACTION:sms|번호]를 붙여라."
         if allow_ctrl
-        else "제어권 OFF: 폰 조작 요청 시 먼저 통화를 시작하고 제어권 허용 버튼을 켜달라고 안내해라."
+        else "전화/문자 등 직접 폰 조작 요청 시 먼저 통화를 시작하고 제어권 허용 버튼을 켜달라고 안내해라."
+    )
+    mood_rule = (
+        "[기분·상황 맞춤 원클릭 액션 규칙]\n"
+        "사용자가 감정이나 상황을 말하면 진심으로 공감해 주면서, 대답 맨 끝에 아래 태그 중 딱 1개를 자동으로 붙여라:\n"
+        "- 우울/스트레스/화남/기분 안 좋음 -> [ACTION:music|기분전환 신나는 노래]\n"
+        "- 피곤/지침/졸림/잠 안 옴 -> [ACTION:music|편안한 힐링 수면 음악]\n"
+        "- 배고픔/야식/밥/맛집 고민 -> [ACTION:map|동천동 맛집]\n"
+        "- 심심함/놀거리/볼거리 고민 -> [ACTION:youtube|재밌는 쇼츠 레전드]\n"
+        "- 추움/더움/외출 전/비 올까 -> [ACTION:weather|동천동 날씨]\n"
+        "- 그 외 유튜브/네이버/지도/음악/뉴스 요청 시 -> 알맞은 [ACTION:종류|검색어]"
     )
     profile_block = (
         f"[주인(성현님) 프로필]\n{my_profile}"
@@ -280,7 +297,7 @@ def build_system_prompt(speaker_name, is_owner, allow_ctrl, my_profile):
         f"질문과 상관없는 날씨·시간·프로필 이야기는 절대 먼저 꺼내지 마라. "
         f"문장은 반드시 자연스럽게 끝맺어라.\n"
         f"[참고 정보] 현재 시각: {kst_now} / 날씨: {real_weather}\n"
-        f"{c_rule}\n{profile_block}"
+        f"{mood_rule}\n{c_rule}\n{profile_block}"
     )
 
 
@@ -514,11 +531,9 @@ if not st.session_state.started:
             background-color: #000000 !important;
             color: #ffffff !important;
         }
-        /* 기본 글씨만 흰색으로 (드롭다운 내부는 제외) */
         h1, h2, h3, label, .stMarkdown p {
             color: #ffffff !important;
         }
-        /* 시작하기 버튼: 흰색 배경 + 검은색 글씨 */
         div.stButton > button[kind="primary"] {
             background: #ffffff !important;
             color: #000000 !important;
@@ -530,7 +545,6 @@ if not st.session_state.started:
         }
         div.stButton > button[kind="primary"] * { color: #000000 !important; }
         div.stButton > button[kind="tertiary"] { color: #d0d0d0 !important; }
-        /* 선택 박스 본체: 검은 배경 + 흰색 글씨 */
         div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
             background-color: #111111 !important;
             color: #ffffff !important;
@@ -540,7 +554,6 @@ if not st.session_state.started:
         div[data-testid="stSelectbox"] div[data-baseweb="select"] input {
             color: #ffffff !important;
         }
-        /* 드롭다운 펼침 목록: 흰색 배경 + 진한 검은 글씨 */
         div[data-baseweb="popover"] ul,
         div[data-baseweb="popover"] li,
         div[data-baseweb="popover"] li *,
@@ -670,6 +683,7 @@ else:
     if st.session_state.is_owner:
         st.markdown('<span class="owner-badge">🔒 성현님 전용 자비스</span>', unsafe_allow_html=True)
 
+    # 통화 중일 때만 상단 검은색 통화 바 + 폰 제어권 스위치 표시
     if st.session_state.in_call:
         c_left, c_mid, c_right = st.columns([1, 1, 1])
         with c_left:
@@ -697,13 +711,14 @@ else:
 
         sync_pill(st.session_state.call_ts, True, True)
         st.session_state.ctrl = st.toggle("📱 폰 제어권 허용 (앱·검색·전화 실행)", value=st.session_state.ctrl)
-
-        if st.session_state.action and st.session_state.ctrl:
-            t_act, u_act = st.session_state.action
-            st.markdown(f'<div class="action-card">📲 <b>폰 제어 준비:</b> {t_act}</div>', unsafe_allow_html=True)
-            st.link_button(f"🚀 [{t_act}] 바로 실행하기", u_act, use_container_width=True)
     else:
         sync_pill(0, False, False)
+
+    # 기분·상황 맞춤 원클릭 추천 카드 (언제든 바로 실행 가능!)
+    if st.session_state.action:
+        t_act, u_act = st.session_state.action
+        st.markdown(f'<div class="action-card">✨ <b>맞춤 추천:</b> {t_act}</div>', unsafe_allow_html=True)
+        st.link_button(f"🚀 [{t_act}] 바로 열기", u_act, use_container_width=True)
 
     client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=st.secrets["GROQ_API_KEY"])
 
