@@ -9,7 +9,6 @@ from PIL import Image, ImageDraw
 # ==========================================
 # 1. 기본 설정 및 상수
 # ==========================================
-CHAT_HISTORY_FILE = "chat_history.json"
 OWNER_PW = st.secrets.get("OWNER_PW", "yuk101455")
 OWNER_KEY = "나 (성현 - 반말 모드)"
 WELCOME_MSG = "반가워요!"
@@ -19,6 +18,15 @@ FAMILY_PW = {
     "아빠 (아버님 - 든든한 존댓말)": st.secrets.get("DAD_PW", "1014"),
     "큰형 (큰형님 - 정중한 존댓말)": st.secrets.get("BIG_BRO_PW", "0716"),
     "작은형 (작은형님 - 친근한 존댓말)": st.secrets.get("SMALL_BRO_PW", "0112"),
+}
+
+HISTORY_FILES = {
+    OWNER_KEY: "chat_history_owner.json",
+    "친구 (편한 반말 모드)": "chat_history_friend.json",
+    "엄마 (어머님 - 다정한 존댓말)": "chat_history_mom.json",
+    "아빠 (아버님 - 든든한 존댓말)": "chat_history_dad.json",
+    "큰형 (큰형님 - 정중한 존댓말)": "chat_history_big_bro.json",
+    "작은형 (작은형님 - 친근한 존댓말)": "chat_history_small_bro.json",
 }
 
 VOICE_MAP = {
@@ -60,12 +68,17 @@ PHONE_URI = (
 
 
 # ==========================================
-# 2. 유틸리티 함수 (역할별 깔끔하게 분리)
+# 2. 유틸리티 함수 (사용자별 대화 기록 완전 분리)
 # ==========================================
-def load_chat_history():
-    if os.path.exists(CHAT_HISTORY_FILE):
+def get_history_file(speaker_name):
+    return HISTORY_FILES.get(speaker_name, "chat_history_guest.json")
+
+
+def load_chat_history(speaker_name):
+    fname = get_history_file(speaker_name)
+    if os.path.exists(fname):
         try:
-            with open(CHAT_HISTORY_FILE, "r", encoding="utf-8") as f:
+            with open(fname, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, list) and len(data) > 0:
                 return data
@@ -74,28 +87,27 @@ def load_chat_history():
     return [{"role": "assistant", "content": WELCOME_MSG}]
 
 
-def save_chat_history(messages):
+def save_chat_history(speaker_name, messages):
+    fname = get_history_file(speaker_name)
     try:
-        with open(CHAT_HISTORY_FILE, "w", encoding="utf-8") as f:
+        with open(fname, "w", encoding="utf-8") as f:
             json.dump(messages[-50:], f, ensure_ascii=False, indent=2)
     except Exception:
         pass
 
 
-def reset_chat(save_if_owner=False):
+def reset_chat(speaker_name):
     st.session_state.messages = [{"role": "assistant", "content": WELCOME_MSG}]
     st.session_state.action = None
     st.session_state.tts_text = None
     st.session_state.tts_need_play = False
     st.session_state.last_audio = None
-    if save_if_owner and st.session_state.is_owner:
-        save_chat_history(st.session_state.messages)
+    save_chat_history(speaker_name, st.session_state.messages)
 
 
 def add_msg(role, content):
     st.session_state.messages.append({"role": role, "content": content})
-    if st.session_state.is_owner:
-        save_chat_history(st.session_state.messages)
+    save_chat_history(st.session_state.speaker_name, st.session_state.messages)
 
 
 def get_logo():
@@ -260,7 +272,6 @@ def parse_action(reply, allow_phone_ctrl):
         return clean, None
     kind = am.group(1).lower()
     param = am.group(2).strip()
-    # 전화/문자는 통화 중 제어권 ON일 때만, 감정·상황 추천(음악·지도·유튜브·날씨·뉴스·검색)은 언제나 표시!
     safe_kinds = {"youtube", "naver", "map", "music", "weather", "news"}
     if kind in safe_kinds or allow_phone_ctrl:
         return clean, get_action(kind, param)
@@ -520,7 +531,7 @@ st.session_state.setdefault("voice_name", SPEAKER_VOICE_MAP["친구 (편한 반�
 
 
 # ==========================================
-# 4. 화면 1: 시작 화면 (검은 배경 + 드롭다운 선명한 흰배경/검은글씨)
+# 4. 화면 1: 시작 화면 (검은 배경 + 선명한 드롭다운)
 # ==========================================
 if not st.session_state.started:
     sync_pill(0, False, False)
@@ -612,7 +623,10 @@ if not st.session_state.started:
                     st.session_state.is_owner = True
                     st.session_state.speaker_name = OWNER_KEY
                     st.session_state.voice_name = SPEAKER_VOICE_MAP[OWNER_KEY]
-                    st.session_state.messages = load_chat_history()
+                    st.session_state.messages = load_chat_history(OWNER_KEY)
+                    st.session_state.action = None
+                    st.session_state.tts_text = None
+                    st.session_state.tts_need_play = False
                     st.session_state.started = True
                     st.session_state.in_call = False
                     st.session_state.show_pw_box = False
@@ -643,7 +657,10 @@ if not st.session_state.started:
             st.session_state.is_owner = False
             st.session_state.speaker_name = guest_choice
             st.session_state.voice_name = SPEAKER_VOICE_MAP[guest_choice]
-            reset_chat(save_if_owner=False)
+            st.session_state.messages = load_chat_history(guest_choice)
+            st.session_state.action = None
+            st.session_state.tts_text = None
+            st.session_state.tts_need_play = False
             st.session_state.started = True
             st.session_state.in_call = False
             st.rerun()
@@ -664,18 +681,19 @@ else:
         st.caption("현재 날씨: " + get_real_weather())
         if st.session_state.in_call:
             st.caption("제어권: " + ("ON" if st.session_state.ctrl else "OFF"))
-        if st.session_state.is_owner:
-            st.caption("🔒 성현님 전용 모드 (기록 자동 저장)")
+        st.caption(f"💾 개인 대화 기록 분리 저장 중 ({get_history_file(st.session_state.speaker_name)})")
         if st.button("대화 내용 비우기", use_container_width=True):
-            reset_chat(save_if_owner=True)
+            reset_chat(st.session_state.speaker_name)
             st.rerun()
         if st.button("처음 화면으로 나가기", use_container_width=True):
             st.session_state.started = False
             st.session_state.in_call = False
             st.session_state.call_ts = None
             st.session_state.is_owner = False
+            st.session_state.action = None
             st.session_state.tts_text = None
             st.session_state.tts_need_play = False
+            st.session_state.messages = [{"role": "assistant", "content": WELCOME_MSG}]
             st.rerun()
 
     is_banmal = st.session_state.speaker_name in (OWNER_KEY, "친구 (편한 반말 모드)")
@@ -714,7 +732,7 @@ else:
     else:
         sync_pill(0, False, False)
 
-    # 기분·상황 맞춤 원클릭 추천 카드 (언제든 바로 실행 가능!)
+    # 기분·상황 맞춤 원클릭 추천 카드
     if st.session_state.action:
         t_act, u_act = st.session_state.action
         st.markdown(f'<div class="action-card">✨ <b>맞춤 추천:</b> {t_act}</div>', unsafe_allow_html=True)
