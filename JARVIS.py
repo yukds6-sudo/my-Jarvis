@@ -633,4 +633,16 @@ else:
                         st.session_state.action = get_action(am.group(1).lower(), am.group(2).strip()) if (am and st.session_state.in_call and st.session_state.ctrl) else None
                         box.write(clean)
                         add_msg("assistant", clean)
-                        st.session_state.b64
+                        st.session_state.b64_audio = make_audio(clean, voice_id)
+                        if st.session_state.action:
+                            st.rerun()
+                    else:
+                        err_msg = f"앗, 대답을 가져오지 못했어! 오류 내용: {err}"
+                        box.error(err_msg)
+                        add_msg("assistant", err_msg)
+                except Exception as e:
+                    err_msg = f"오류가 생겼어: {e}"
+                    box.error(err_msg)
+                    add_msg("assistant", err_msg)
+
+    play_audio(st.session_state.b64_audio)
