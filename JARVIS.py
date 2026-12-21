@@ -410,9 +410,58 @@ st.session_state.setdefault("b64_audio", None)
 st.session_state.setdefault("speaker_name", "친구 (편한 반말 모드)")
 st.session_state.setdefault("voice_name", SPEAKER_VOICE_MAP["친구 (편한 반말 모드)"])
 
-# [화면 1] 시작 화면
+# [화면 1] 시작 화면 (검은색 배경 + 흰색 글자/버튼)
 if not st.session_state.started:
     sync_pill(0, False, False)
+    st.markdown(
+        """
+        <style>
+        .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+            background-color: #000000 !important;
+            color: #ffffff !important;
+        }
+        h1, h2, h3, p, label, span, div {
+            color: #ffffff !important;
+        }
+        div.stButton > button[kind="primary"] {
+            background: #ffffff !important;
+            color: #000000 !important;
+            border: 2px solid #ffffff !important;
+            border-radius: 30px !important;
+            padding: 12px 24px !important;
+            font-size: 18px !important;
+            font-weight: bold !important;
+        }
+        div.stButton > button[kind="primary"] * {
+            color: #000000 !important;
+        }
+        div.stButton > button[kind="tertiary"] {
+            color: #d0d0d0 !important;
+        }
+        div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
+            background-color: #111111 !important;
+            color: #ffffff !important;
+            border: 1px solid #ffffff !important;
+        }
+        div[data-testid="stFormSubmitButton"] > button {
+            background-color: #ffffff !important;
+            color: #000000 !important;
+            border: none !important;
+            font-weight: bold !important;
+        }
+        div[data-testid="stFormSubmitButton"] > button * {
+            color: #000000 !important;
+        }
+        input[type="password"] {
+            background-color: #111111 !important;
+            color: #ffffff !important;
+            border: 1px solid #ffffff !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
     st.markdown("<br>", unsafe_allow_html=True)
     if logo is not None:
         _, cm, _ = st.columns([1.2, 1, 1.2])
@@ -422,7 +471,7 @@ if not st.session_state.started:
     with c_hi:
         st.markdown(
             '<div class="notranslate" translate="no" style="text-align:right;padding-top:4px;">'
-            '<h1 style="margin:0;">반가워요!</h1></div>',
+            '<h1 style="margin:0;color:#ffffff;">반가워요!</h1></div>',
             unsafe_allow_html=True,
         )
     with c_own:
@@ -501,7 +550,7 @@ else:
     if st.session_state.is_owner:
         st.markdown('<span class="owner-badge">🔒 성현님 전용 자비스</span>', unsafe_allow_html=True)
 
-    # 통화 중일 때만 상단 검은색 통화 바 + 폰 제어권 표시!
+    # 통화 중일 때만 상단 검은색 통화 바 + 폰 제어권 표시
     if st.session_state.in_call:
         c_left, c_mid, c_right = st.columns([1, 1, 1])
         with c_left:
@@ -624,7 +673,7 @@ else:
                         except Exception as e:
                             err = e
                     if reply:
-                        am = re.search(r"\[ACTION:([a-zA-Z]+)\Vert{}?(.*?)\]", reply)
+                        am = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
                         clean = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
                         if is_banmal:
                             clean = to_banmal(clean)
