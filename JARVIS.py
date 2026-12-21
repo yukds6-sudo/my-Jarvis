@@ -7,7 +7,7 @@ from datetime import datetime, timezone, timedelta
 from PIL import Image, ImageDraw
 
 CHAT_HISTORY_FILE = "chat_history.json"
-OWNER_PW = st.secrets.get("OWNER_PW", "")
+OWNER_PW = st.secrets.get("OWNER_PW", "yuk101455")
 
 def load_chat_history(default_msg):
     if os.path.exists(CHAT_HISTORY_FILE):
@@ -46,46 +46,165 @@ components.html(
     height=0,
 )
 
+PHONE_URI = (
+    "url(\"data:image/svg+xml;utf8,"
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff'>"
+    "<path d='M6.62 10.79a15.05 15.05 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24"
+    "c1.12.37 2.33.57 3.58.57a1 1 0 011 1V20a1 1 0 01-1 1C10.07 21 3 13.93 3 5"
+    "a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.25 1.01l-2.2 2.2z'/>"
+    "</svg>\")"
+)
+
 st.markdown(
-    """
+    f"""
     <style>
-    div.stButton > button[kind="primary"] {
+    div.stButton > button[kind="primary"] {{
         background: linear-gradient(90deg, #FF6B00, #FF2E2E) !important;
         color: #fff !important; border: none !important; border-radius: 30px !important;
         padding: 12px 24px !important; font-size: 18px !important; font-weight: bold !important;
-    }
-    div[data-testid="stAppViewBlockContainer"] {
+    }}
+    div[data-testid="stHorizontalBlock"]:has(.pill-marker) {{
+        position: fixed !important; top: 56px; left: 50%; transform: translateX(-50%);
+        display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important;
+        justify-content: space-between !important; align-items: center !important;
+        width: 268px !important; max-width: 268px !important; height: 84px !important;
+        margin: 0 !important; background: #0b0c10 !important; border: 2px solid #2c2f3a !important;
+        border-radius: 999px !important; padding: 10px 12px 0 12px !important; gap: 0 !important;
+        z-index: 999990 !important; box-shadow: 0 12px 28px rgba(0,0,0,0.55) !important;
+    }}
+    div[data-testid="stAppViewBlockContainer"]:has(.pill-marker) {{
+        padding-top: 115px !important;
+        padding-bottom: 205px !important;
+    }}
+    div[data-testid="stAppViewBlockContainer"]:not(:has(.pill-marker)) {{
         padding-top: 28px !important;
         padding-bottom: 205px !important;
-    }
-    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .bottom-dock-marker) {
+    }}
+    div[data-testid="stHorizontalBlock"]:has(.pill-marker) > div[data-testid="stColumn"] {{
+        width: auto !important; min-width: 0 !important; flex: 0 0 auto !important;
+        display: flex !important; flex-direction: column !important; align-items: center !important;
+        justify-content: center !important; height: 100% !important; padding: 0 !important; margin: 0 !important;
+    }}
+    div[data-testid="stHorizontalBlock"]:has(.pill-marker) div[data-testid="stVerticalBlock"] {{
+        gap: 0 !important; align-items: center !important; justify-content: center !important;
+    }}
+    div[data-testid="stElementContainer"]:has(.pill-marker),
+    div[data-testid="stElementContainer"]:has(.red-btn) {{ display: none !important; }}
+    div[data-testid="stHorizontalBlock"]:has(.pill-marker) div.stButton {{
+        margin: 0 !important; padding: 0 !important; line-height: 0 !important;
+    }}
+    div[data-testid="stColumn"]:has(.green-btn) div.stButton > button {{
+        width: 54px !important; height: 54px !important; min-width: 54px !important;
+        border-radius: 50% !important; background-color: #34c759 !important;
+        background-image: {PHONE_URI} !important; background-repeat: no-repeat !important;
+        background-position: center center !important; background-size: 25px 25px !important;
+        color: transparent !important; border: none !important; padding: 0 !important; margin: 0 !important;
+    }}
+    div[data-testid="stColumn"]:has(.red-btn) div.stButton > button {{
+        width: 54px !important; height: 54px !important; min-width: 54px !important;
+        border-radius: 50% !important; background-color: #ff3b30 !important;
+        background-image: {PHONE_URI} !important; background-repeat: no-repeat !important;
+        background-position: center center !important; background-size: 25px 25px !important;
+        color: transparent !important; border: none !important; padding: 0 !important; margin: 0 !important;
+        transform: rotate(135deg);
+    }}
+    div[data-testid="stVerticalBlock"]:has(> div[data-testid="stElementContainer"] .bottom-dock-marker) {{
         position: fixed !important; bottom: 0 !important; left: 50% !important;
         transform: translateX(-50%) !important; width: 100% !important; max-width: 730px !important;
         background: var(--background-color, #ffffff) !important;
         border-top: 1px solid rgba(128, 128, 128, 0.25) !important;
         padding: 8px 16px 12px 16px !important; z-index: 99990 !important;
         box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08) !important; gap: 6px !important;
-    }
-    div[data-testid="stElementContainer"]:has(.bottom-dock-marker) { display: none !important; }
-    [data-testid='stAudioInput']>div {
+    }}
+    div[data-testid="stElementContainer"]:has(.bottom-dock-marker) {{ display: none !important; }}
+    [data-testid='stAudioInput']>div {{
         min-height: 58px !important; border-radius: 16px !important;
         border: 2px solid #34c759 !important; padding: 4px 10px !important;
-    }
-    [data-testid='stAudioInput'] button { width: 44px !important; height: 44px !important; transform: scale(1.05); }
-    .action-card {
+    }}
+    [data-testid='stAudioInput'] button {{ width: 44px !important; height: 44px !important; transform: scale(1.05); }}
+    .action-card {{
         background: #1b2234; border-left: 4px solid #3498db;
         padding: 12px 16px; border-radius: 12px; margin: 10px 0; color: #ffffff;
-    }
-    .owner-badge {
+    }}
+    .owner-badge {{
         background: linear-gradient(90deg, #1b2234, #2b3554);
         border: 1px solid #3498db; color: #e5efff;
         padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700;
         display: inline-block; margin-bottom: 8px;
-    }
+    }}
     </style>
     """,
     unsafe_allow_html=True,
 )
+
+def sync_pill(start_ms, in_call, visible):
+    js_call = "true" if in_call else "false"
+    js_vis = "true" if visible else "false"
+    components.html(
+        f"""
+        <script>
+        (function() {{
+            const doc = window.parent.document, win = window.parent;
+            const visible = {js_vis}, inCall = {js_call}, startTs = {start_ms or 0};
+            let grip = doc.getElementById('jarvis-top-grip');
+            if (!visible) {{
+                if (grip) grip.remove();
+                if (win._jarvisTimerId) clearInterval(win._jarvisTimerId);
+                return;
+            }}
+            const getPill = () => doc.querySelector('div[data-testid="stHorizontalBlock"]:has(.pill-marker)');
+            if (!grip) {{
+                grip = doc.createElement('div');
+                grip.id = 'jarvis-top-grip';
+                grip.textContent = '=';
+                grip.style.cssText = 'position:fixed;width:64px;height:22px;line-height:18px;text-align:center;color:#b0b0b8;font-size:20px;font-weight:900;cursor:grab;user-select:none;touch-action:none;z-index:999999';
+                doc.body.appendChild(grip);
+                let drag = false, ox = 0, oy = 0;
+                const sDrag = (cx, cy) => {{
+                    const p = getPill(); if (!p) return;
+                    drag = true; const r = p.getBoundingClientRect();
+                    ox = cx - r.left; oy = cy - r.top;
+                    p.style.transform = 'none'; p.style.left = r.left + 'px'; p.style.top = r.top + 'px';
+                }};
+                const mDrag = (cx, cy) => {{
+                    if (!drag) return; const p = getPill(); if (!p) return;
+                    const nx = Math.max(4, Math.min(win.innerWidth - p.offsetWidth - 4, cx - ox));
+                    const ny = Math.max(4, Math.min(win.innerHeight - p.offsetHeight - 4, cy - oy));
+                    p.style.left = nx + 'px'; p.style.top = ny + 'px';
+                    win._jarvisPillPos = {{ left: nx + 'px', top: ny + 'px' }};
+                    syncPos();
+                }};
+                grip.addEventListener('mousedown', e => {{ e.preventDefault(); sDrag(e.clientX, e.clientY); }});
+                doc.addEventListener('mousemove', e => mDrag(e.clientX, e.clientY));
+                doc.addEventListener('mouseup', () => drag = false);
+                grip.addEventListener('touchstart', e => {{ if (e.touches[0]) sDrag(e.touches[0].clientX, e.touches[0].clientY); }}, {{passive: true}});
+                doc.addEventListener('touchmove', e => {{ if (e.touches[0]) mDrag(e.touches[0].clientX, e.touches[0].clientY); }}, {{passive: true}});
+                doc.addEventListener('touchend', () => drag = false);
+            }}
+            function syncPos() {{
+                const p = getPill(); if (!p || !grip) return;
+                if (win._jarvisPillPos) {{ p.style.transform = 'none'; p.style.left = win._jarvisPillPos.left; p.style.top = win._jarvisPillPos.top; }}
+                const r = p.getBoundingClientRect();
+                grip.style.left = (r.left + r.width / 2 - 32) + 'px';
+                grip.style.top = (r.top + 1) + 'px';
+            }}
+            syncPos();
+            if (win._jarvisTimerId) clearInterval(win._jarvisTimerId);
+            const tick = () => {{
+                syncPos();
+                const el = doc.getElementById('jarvis-pill-status');
+                if (!el) return;
+                if (!inCall) {{ el.textContent = '통화걸기'; el.style.color = '#e5e5ea'; return; }}
+                const d = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
+                el.textContent = String(Math.floor(d / 60)).padStart(2, '0') + ':' + String(d % 60).padStart(2, '0');
+                el.style.color = '#34c759';
+            }};
+            tick(); win._jarvisTimerId = setInterval(tick, 500);
+        }})();
+        </script>
+        """,
+        height=0,
+    )
 
 def get_real_weather():
     now_ts = time.time()
@@ -227,7 +346,8 @@ def get_action(kind, param=""):
 
 def add_msg(role, content):
     st.session_state.messages.append({"role": role, "content": content})
-    save_chat_history(st.session_state.messages)
+    if st.session_state.is_owner:
+        save_chat_history(st.session_state.messages)
 
 def get_groq_models(client):
     if st.session_state.get("live_models"):
@@ -290,14 +410,14 @@ st.session_state.setdefault("b64_audio", None)
 st.session_state.setdefault("speaker_name", "친구 (편한 반말 모드)")
 st.session_state.setdefault("voice_name", SPEAKER_VOICE_MAP["친구 (편한 반말 모드)"])
 
-# [화면 1] 시작 화면 (사용자 선택 + 반가워요! 옆 "성현님이신가요?" 비밀 입장)
+# [화면 1] 시작 화면
 if not st.session_state.started:
+    sync_pill(0, False, False)
     st.markdown("<br>", unsafe_allow_html=True)
     if logo is not None:
         _, cm, _ = st.columns([1.2, 1, 1.2])
         cm.image(logo, use_container_width=True)
 
-    # '반가워요!' 옆에 작게 '성현님이신가요?' 버튼 배치
     c_hi, c_own = st.columns([2.2, 1])
     with c_hi:
         st.markdown(
@@ -310,7 +430,6 @@ if not st.session_state.started:
         if st.button("성현님이신가요?", key="btn_owner_ask", type="tertiary"):
             st.session_state.show_pw_box = not st.session_state.show_pw_box
 
-    # 성현님 비밀번호 입력창
     if st.session_state.show_pw_box:
         with st.form("owner_pw_form"):
             pw_in = st.text_input("성현님 전용 비밀번호", type="password", placeholder="비밀번호 입력")
@@ -346,7 +465,7 @@ if not st.session_state.started:
         st.session_state.in_call = False
         st.rerun()
 
-# [화면 2] 자비스 대화 화면 (사용자 변경 불가)
+# [화면 2] 자비스 대화 화면
 else:
     with st.sidebar:
         st.header("자비스 설정")
@@ -357,7 +476,8 @@ else:
             index=list(VOICE_MAP.keys()).index(st.session_state.voice_name),
         )
         st.caption("현재 날씨: " + get_real_weather())
-        st.caption("제어권: " + ("ON" if st.session_state.ctrl else "OFF"))
+        if st.session_state.in_call:
+            st.caption("제어권: " + ("ON" if st.session_state.ctrl else "OFF"))
         if st.session_state.is_owner:
             st.caption("🔒 성현님 전용 모드 (기록 자동 저장)")
         if st.button("대화 내용 비우기", use_container_width=True):
@@ -381,12 +501,39 @@ else:
     if st.session_state.is_owner:
         st.markdown('<span class="owner-badge">🔒 성현님 전용 자비스</span>', unsafe_allow_html=True)
 
-    st.session_state.ctrl = st.toggle("📱 폰 제어권 허용 (앱·검색·전화 실행)", value=st.session_state.ctrl)
+    # 통화 중일 때만 상단 검은색 통화 바 + 폰 제어권 표시!
+    if st.session_state.in_call:
+        c_left, c_mid, c_right = st.columns([1, 1, 1])
+        with c_left:
+            st.markdown('<span class="pill-marker green-btn"></span>', unsafe_allow_html=True)
+            if st.button(" ", key="btn_call_start"):
+                st.session_state.call_ts = int(datetime.now().timestamp() * 1000)
+                st.session_state.b64_audio = make_audio(welcome_msg, voice_id)
+                st.rerun()
+        with c_mid:
+            st.markdown(
+                '<div id="jarvis-pill-status" style="text-align:center;color:#34c759;'
+                'font-size:15px;font-weight:800;white-space:nowrap;line-height:1;margin-top:6px;">00:00</div>',
+                unsafe_allow_html=True,
+            )
+        with c_right:
+            st.markdown('<span class="red-btn"></span>', unsafe_allow_html=True)
+            if st.button(" ", key="btn_call_end"):
+                st.session_state.in_call = False
+                st.session_state.call_ts = None
+                st.session_state.b64_audio = None
+                st.toast("통화가 종료되었습니다.")
+                st.rerun()
 
-    if st.session_state.action and st.session_state.ctrl:
-        t_act, u_act = st.session_state.action
-        st.markdown(f'<div class="action-card">📲 <b>폰 제어 준비:</b> {t_act}</div>', unsafe_allow_html=True)
-        st.link_button(f"🚀 [{t_act}] 바로 실행하기", u_act, use_container_width=True)
+        sync_pill(st.session_state.call_ts, True, True)
+        st.session_state.ctrl = st.toggle("📱 폰 제어권 허용 (앱·검색·전화 실행)", value=st.session_state.ctrl)
+
+        if st.session_state.action and st.session_state.ctrl:
+            t_act, u_act = st.session_state.action
+            st.markdown(f'<div class="action-card">📲 <b>폰 제어 준비:</b> {t_act}</div>', unsafe_allow_html=True)
+            st.link_button(f"🚀 [{t_act}] 바로 실행하기", u_act, use_container_width=True)
+    else:
+        sync_pill(0, False, False)
 
     client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=st.secrets["GROQ_API_KEY"])
 
@@ -397,7 +544,6 @@ else:
             with st.chat_message(m["role"], avatar=av):
                 st.write(m["content"])
 
-    # 하단 고정 질문 입력창 (통화 시작 버튼 통합!)
     bottom_dock = st.container()
     with bottom_dock:
         st.markdown('<span class="bottom-dock-marker"></span>', unsafe_allow_html=True)
@@ -448,8 +594,8 @@ else:
                     c_rule = (
                         "제어권 ON: 유튜브, 네이버, 지도, 전화, 문자, 음악, 날씨, 뉴스 실행 요청 시 "
                         "대답 끝에 [ACTION:종류|검색어] 붙여줘(종류: youtube,naver,map,call,sms,music,weather,news)."
-                        if st.session_state.ctrl
-                        else "제어권 OFF: 폰 조작 요청 시 위에서 제어권 허용 버튼을 켜달라고 말해."
+                        if (st.session_state.in_call and st.session_state.ctrl)
+                        else "제어권 OFF: 폰 조작 요청 시 먼저 통화를 시작하고 제어권 허용 버튼을 켜달라고 말해."
                     )
                     profile_block = (
                         f"[지금 대화하는 주인(성현님) 정보]\n{my_profile}"
@@ -478,25 +624,13 @@ else:
                         except Exception as e:
                             err = e
                     if reply:
-                        am = re.search(r"\[ACTION:([a-zA-Z]+)\|?(.*?)\]", reply)
+                        am = re.search(r"\[ACTION:([a-zA-Z]+)\Vert{}?(.*?)\]", reply)
                         clean = re.sub(r"\[ACTION:.*?\]", "", reply).strip()
                         if is_banmal:
                             clean = to_banmal(clean)
                         if not clean:
                             clean = "음... 다시 한 번 말해줄래?" if is_banmal else "죄송합니다, 다시 말씀해 주시겠어요?"
-                        st.session_state.action = get_action(am.group(1).lower(), am.group(2).strip()) if (am and st.session_state.ctrl) else None
+                        st.session_state.action = get_action(am.group(1).lower(), am.group(2).strip()) if (am and st.session_state.in_call and st.session_state.ctrl) else None
                         box.write(clean)
                         add_msg("assistant", clean)
-                        st.session_state.b64_audio = make_audio(clean, voice_id)
-                        if st.session_state.action:
-                            st.rerun()
-                    else:
-                        err_msg = f"앗, 대답을 가져오지 못했어! 오류 내용: {err}"
-                        box.error(err_msg)
-                        add_msg("assistant", err_msg)
-                except Exception as e:
-                    err_msg = f"오류가 생겼어: {e}"
-                    box.error(err_msg)
-                    add_msg("assistant", err_msg)
-
-    play_audio(st.session_state.b64_audio)
+                        st.session_state.b64
