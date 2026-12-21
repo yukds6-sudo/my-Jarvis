@@ -7,7 +7,7 @@ from datetime import datetime, timezone, timedelta
 from PIL import Image, ImageDraw
 
 CHAT_HISTORY_FILE = "chat_history.json"
-OWNER_PW = "yuk101455"
+OWNER_PW = st.secrets.get("OWNER_PW", "")
 
 def load_chat_history(default_msg):
     if os.path.exists(CHAT_HISTORY_FILE):
