@@ -3,3 +3,4 @@ openai
 edge-tts
 SpeechRecognition
 Pillow
+edge-tts
