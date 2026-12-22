@@ -177,11 +177,12 @@ def play_audio(tts_text):
     if not tts_text:
         return
     safe_txt = json.dumps(tts_text, ensure_ascii=False)
-    is_female = "여자" in st.session_state.get("voice_name", "")
-    is_low = "중저음" in st.session_state.get("voice_name", "")
+    voice_name = st.session_state.get("voice_name", "")
+    is_female = "여자" in voice_name
+    is_low = "중저음" in voice_name
     js_female = "true" if is_female else "false"
-    pitch = "1.08" if is_female else ("0.72" if is_low else "0.82")
-    rate = "1.05"
+    pitch = "1.08" if is_female else ("0.58" if is_low else "0.66")
+    rate = "1.02"
     components.html(
         f"""
         <script>
@@ -197,19 +198,24 @@ def play_audio(tts_text):
                 const isFemale = {js_female};
                 let picked = null;
                 if (isFemale) {{
-                    picked = ko.find(v => /sunhi|heami|yuna|female|여성|여자/i.test(v.name)) || ko[0];
+                    picked = ko.find(v => /sunhi|heami|yuna|jiyoon|seoyeon|female|여성|여자/i.test(v.name)) || ko[0];
                 }} else {{
-                    picked = ko.find(v => /injoon|hyunsu|bongjin|gookmin|jimin|male|남성|남자/i.test(v.name))
-                          || (ko.length > 1 ? ko[1] : ko[0]);
+                    picked = ko.find(v => /injoon|hyunsu|bongjin|gookmin|jimin|male|남성|남자|minho/i.test(v.name));
+                    if (!picked && ko.length > 1) {{
+                        picked = ko.find(v => !/sunhi|heami|yuna|female|여성|여자/i.test(v.name)) || ko[ko.length - 1];
+                    }} else if (!picked) {{
+                        picked = ko[0];
+                    }}
                 }}
                 if (picked) u.voice = picked;
-                const gotRealMale = picked && /injoon|hyunsu|bongjin|gookmin|male|남성|남자/i.test(picked.name);
-                u.pitch = (!isFemale && gotRealMale) ? 1.0 : {pitch};
+                const gotRealMale = picked && /injoon|hyunsu|bongjin|gookmin|male|남성|남자|minho/i.test(picked.name);
+                u.pitch = (!isFemale && gotRealMale) ? 0.95 : {pitch};
                 u.rate = {rate};
                 synth.speak(u);
             }};
             if ((synth.getVoices() || []).length === 0) {{
-                synth.onvoiceschanged = speakNow;
+                synth.addEventListener('voiceschanged', speakNow, {{ once: true }});
+                setTimeout(speakNow, 250);
             }} else {{
                 speakNow();
             }}
