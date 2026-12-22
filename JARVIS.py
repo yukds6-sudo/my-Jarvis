@@ -169,39 +169,22 @@ def get_kst_now():
 
 
 def clean_for_tts(text):
-    """느낌표(!), 물음표(?), 쉼표(,)는 살려 자연스러운 호흡과 억양을 유지합니다."""
+    """말 끊김을 줄이기 위해 특수기호와 과한 쉼표/줄바꿈을 부드럽게 정리합니다."""
     clean = re.sub(r'[*#_~`\[\]\(\)"\']', "", text)
-    clean = re.sub(r"\s+", " ", clean).replace("\n", " ").strip()
+    clean = clean.replace("\n", " ").replace("...", " ")
+    clean = re.sub(r"\s+", " ", clean).strip()
     return clean if clean else None
 
 
 def play_audio(tts_text):
-    """edge-tts의 속도(rate)와 높낮이(pitch)를 조절해 생동감 있는 목소리로 재생합니다."""
+    """가장 안정적인 edge-tts 기본 억양으로 끝까지 끊김 없이 재생합니다."""
     if not tts_text:
         return
     voice_name = st.session_state.get("voice_name", "남자 (활기찬 목소리)")
     voice_id = VOICE_MAP.get(voice_name, "ko-KR-InJoonNeural")
 
-    # 목소리별 생동감 세팅 (속도 rate, 높낮이 pitch)
-    if "활기찬" in voice_name:
-        rate, pitch = "+12%", "+4Hz"   # 경쾌하고 자신감 있는 톤
-    elif "중저음" in voice_name:
-        rate, pitch = "+4%", "-6Hz"    # 든든하고 안정감 있는 톤
-    else:  # 여자 (다정한 목소리)
-        rate, pitch = "+6%", "+2Hz"    # 따뜻하고 부드러운 톤
-
-    # 문장에 느낌표/물음표가 있으면 살짝 더 생기 있게!
-    if "!" in tts_text or "?" in tts_text:
-        if "활기찬" in voice_name:
-            pitch = "+6Hz"
-
     async def _gen():
-        comm = edge_tts.Communicate(
-            text=tts_text,
-            voice=voice_id,
-            rate=rate,
-            pitch=pitch,
-        )
+        comm = edge_tts.Communicate(text=tts_text, voice=voice_id)
         data = b""
         async for chunk in comm.stream():
             if chunk["type"] == "audio":
@@ -309,7 +292,6 @@ def build_system_prompt(speaker_name, is_owner, allow_ctrl, my_profile):
     return (
         f"너는 성현님이 만든 AI 비서 '자비스'다. {speaker_rule}\n"
         f"[핵심 원칙] 사용자의 질문 의도와 중점을 정확히 파악해 핵심만 명확하게 1~2문장으로 답하라. "
-        f"말할 때 자연스러운 쉼표(,)와 느낌표(!), '아!', '오~' 같은 추임새를 가볍게 섞어 진짜 사람처럼 생동감 있게 대답하라. "
         f"질문과 상관없는 날씨·시간·프로필 이야기는 절대 먼저 꺼내지 마라. "
         f"문장은 반드시 자연스럽게 끝맺어라.\n"
         f"[참고 정보] 현재 시각: {kst_now} / 날씨: {real_weather}\n"
@@ -706,7 +688,6 @@ else:
     if st.session_state.is_owner:
         st.markdown('<span class="owner-badge">🔒 성현님 전용 자비스</span>', unsafe_allow_html=True)
 
-    # 통화 중일 때만 상단 검은색 통화 바 + 폰 제어권 스위치 표시
     if st.session_state.in_call:
         c_left, c_mid, c_right = st.columns([1, 1, 1])
         with c_left:
@@ -737,7 +718,6 @@ else:
     else:
         sync_pill(0, False, False)
 
-    # 기분·상황 맞춤 원클릭 추천 카드
     if st.session_state.action:
         t_act, u_act = st.session_state.action
         st.markdown(f'<div class="action-card">✨ <b>맞춤 추천:</b> {t_act}</div>', unsafe_allow_html=True)
@@ -818,7 +798,9 @@ else:
                         st.session_state.tts_text = clean_for_tts(clean)
                         st.session_state.tts_need_play = True
                         if st.session_state.action:
-                            st.rerun()
+                            t_act, u_act = st.session_state.action
+                            st.markdown(f'<div class="action-card">✨ <b>맞춤 추천:</b> {t_act}</div>', unsafe_allow_html=True)
+                            st.link_button(f"🚀 [{t_act}] 바로 열기", u_act, use_container_width=True)
                     else:
                         err_msg = f"앗, 대답을 가져오지 못했어! 오류 내용: {err}"
                         box.error(err_msg)
