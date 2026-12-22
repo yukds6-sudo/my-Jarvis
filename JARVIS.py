@@ -2,7 +2,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from openai import OpenAI
 import speech_recognition as sr
-import os, io, re, urllib.parse, time, json, urllib.request
+import os, io, re, urllib.parse, time, json, urllib.request, asyncio, base64, edge_tts
 from datetime import datetime, timezone, timedelta
 from PIL import Image, ImageDraw
 
@@ -174,56 +174,34 @@ def clean_for_tts(text):
 
 
 def play_audio(tts_text):
+    """edge-tts를 사용해 어떤 브라우저·기기에서든 진짜 남자/여자 목소리로 재생합니다."""
     if not tts_text:
         return
-    safe_txt = json.dumps(tts_text, ensure_ascii=False)
-    voice_name = st.session_state.get("voice_name", "")
-    is_female = "여자" in voice_name
-    is_low = "중저음" in voice_name
-    js_female = "true" if is_female else "false"
-    pitch = "1.08" if is_female else ("0.58" if is_low else "0.66")
-    rate = "1.02"
-    components.html(
-        f"""
-        <script>
-        (function() {{
-            const synth = window.parent.speechSynthesis;
-            if (!synth) return;
-            const speakNow = () => {{
-                synth.cancel();
-                const u = new SpeechSynthesisUtterance({safe_txt});
-                u.lang = 'ko-KR';
-                const voices = synth.getVoices() || [];
-                const ko = voices.filter(v => v.lang && v.lang.toLowerCase().includes('ko'));
-                const isFemale = {js_female};
-                let picked = null;
-                if (isFemale) {{
-                    picked = ko.find(v => /sunhi|heami|yuna|jiyoon|seoyeon|female|여성|여자/i.test(v.name)) || ko[0];
-                }} else {{
-                    picked = ko.find(v => /injoon|hyunsu|bongjin|gookmin|jimin|male|남성|남자|minho/i.test(v.name));
-                    if (!picked && ko.length > 1) {{
-                        picked = ko.find(v => !/sunhi|heami|yuna|female|여성|여자/i.test(v.name)) || ko[ko.length - 1];
-                    }} else if (!picked) {{
-                        picked = ko[0];
-                    }}
-                }}
-                if (picked) u.voice = picked;
-                const gotRealMale = picked && /injoon|hyunsu|bongjin|gookmin|male|남성|남자|minho/i.test(picked.name);
-                u.pitch = (!isFemale && gotRealMale) ? 0.95 : {pitch};
-                u.rate = {rate};
-                synth.speak(u);
-            }};
-            if ((synth.getVoices() || []).length === 0) {{
-                synth.addEventListener('voiceschanged', speakNow, {{ once: true }});
-                setTimeout(speakNow, 250);
-            }} else {{
-                speakNow();
-            }}
-        }})();
-        </script>
-        """,
-        height=0,
-    )
+    voice_name = st.session_state.get("voice_name", "남자 (활기찬 목소리)")
+    voice_id = VOICE_MAP.get(voice_name, "ko-KR-InJoonNeural")
+
+    async def _gen():
+        comm = edge_tts.Communicate(tts_text, voice_id)
+        data = b""
+        async for chunk in comm.stream():
+            if chunk["type"] == "audio":
+                data += chunk["data"]
+        return data
+
+    try:
+        audio_bytes = asyncio.run(_gen())
+        if audio_bytes:
+            b64 = base64.b64encode(audio_bytes).decode()
+            components.html(
+                f"""
+                <audio autoplay>
+                    <source src="data:audio/mp3;base64,{b64}" type="audio/mp3">
+                </audio>
+                """,
+                height=0,
+            )
+    except Exception:
+        pass
 
 
 def to_banmal(text):
